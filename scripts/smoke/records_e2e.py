@@ -35,7 +35,7 @@ MONGO_DB = os.environ.get("PROFILE_MONGODB_DATABASE", "rec_e2e_profile_smoke_tes
 NATS_URL = os.environ.get("NATS_URL", "nats://127.0.0.1:4422")
 PSQL = os.environ.get("PSQL", "/opt/homebrew/opt/postgresql@16/bin/psql")
 ADMIN_ROLE = "01JROLE00000000000000002"
-PASSWORD = "Smoke-pass-1234"
+PASSWORD = os.environ.get("SMOKE_PASSWORD") or f"Smk-{uuid.uuid4().hex}-Aa1"
 SECRET_TITLE = f"Smoke lipid panel {uuid.uuid4().hex[:6]}"
 PDF = b"%PDF-1.7\n1 0 obj << /Type /Catalog >> endobj\n" + b"LDL 2.9 mmol/L " * 40 + b"\n%%EOF\n"
 

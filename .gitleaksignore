@@ -1,2 +1,8 @@
 # Dev-only credential for throwaway accounts on a local smoke stack (since replaced by a random value).
 0be4de201d2bb3189c3f1085f2e56b628d9ff1e6:scripts/smoke/journey_e2e.py:generic-api-key:31
+# Records stream: throwaway test-only values (test AES key, test-account passwords, smoke password since made random).
+02170397af6f79d39ab4c6d0dabff1427e48eb6f:scripts/smoke/records_e2e.py:generic-api-key:38
+3c1f1a38bd97a6e83e5acf385bb2598480e30353:services/profile-service/tests/conftest.py:generic-api-key:12
+3c1f1a38bd97a6e83e5acf385bb2598480e30353:services/profile-service/tests/test_records_upload.py:generic-api-key:119
+3c1f1a38bd97a6e83e5acf385bb2598480e30353:services/profile-service/tests/test_records_upload.py:generic-api-key:136
+46a32ea1f64cbb406a7821b48ef3b826fe9984dd:services/identity-service/tests/test_records_rbac.py:generic-api-key:33
