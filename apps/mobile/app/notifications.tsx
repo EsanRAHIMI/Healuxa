@@ -9,18 +9,14 @@ import { useAuth } from '@/auth/AuthProvider';
 import { formatDateTime } from '@/format/time';
 import { useRemote } from '@/hooks/useRemote';
 import { useI18n } from '@/i18n';
+import { entityPath } from '@/linking/resolve';
 import { useApi } from '@/services';
 import { useTheme } from '@/theme';
 import { AppText, Button, EmptyState, ErrorState, Loading, PressableCard, Screen } from '@/ui/primitives';
 import { SignedOutPrompt } from '@/ui/SignedOutPrompt';
 
 function targetOf(n: InboxNotification): Href | null {
-  if (!n.entity_id) return null;
-  if (n.entity_type === 'appointment') return { pathname: '/appointments/[id]', params: { id: n.entity_id } };
-  if (n.entity_type === 'concierge_case') return { pathname: '/concierge/[id]', params: { id: n.entity_id } };
-  if (n.entity_type === 'provider') return { pathname: '/providers/[id]', params: { id: n.entity_id } };
-  if (n.entity_type === 'facility') return { pathname: '/facilities/[id]', params: { id: n.entity_id } };
-  return null;
+  return entityPath(n.entity_type, n.entity_id) as Href | null;
 }
 
 export default function Inbox() {

@@ -17,6 +17,8 @@ import type { ConfigContext, ExpoConfig } from 'expo/config';
  *   NOTIFICATION_BASE_URL   per-service override (local development: http://localhost:8222)
  *   JOURNEY_BASE_URL        per-service override (transformation-engine; local: http://localhost:8000)
  *   ASSESSMENT_BASE_URL     per-service override (assessment-service; local: http://localhost:8003)
+ *   AI_BASE_URL             per-service override (ai-orchestrator; local: http://localhost:8017)
+ *   PROFILE_BASE_URL        per-service override (profile-service, medical records; local: http://localhost:8002)
  *   SUPPORT_EMAIL           account-deletion / support mailbox        (placeholder until confirmed)
  *   FEATURE_PUSH            "0" hides the push opt-in (default on; token goes to notification-service)
  *   EAS_PROJECT_ID          Expo project id (needed for Expo push tokens; owner provides)
@@ -27,6 +29,16 @@ const APP_ENV = (process.env.APP_ENV ?? 'development') as AppEnv;
 const BUNDLE_ID = process.env.APP_BUNDLE_ID ?? 'ae.healuxa.app';
 const LINK_DOMAIN = process.env.APP_LINK_DOMAIN ?? 'healuxa.ae';
 const IS_LOCAL = APP_ENV === 'development' || APP_ENV === 'e2e';
+
+// Web pages the app opens directly (universal links / App Links). The web prefixes every page with
+// a locale; app/+native-intent.tsx maps the URL to an app route (src/linking/resolve.ts).
+const LINK_LOCALES = ['en', 'ar', 'fa'];
+const LINK_PATHS = ['/providers', '/facilities', '/services', '/book', '/journey', '/assistant', '/medical-travel', '/account'];
+
+const CAMERA_PERMISSION =
+  'Healuxa uses the camera only when you choose to photograph a medical document to add to your records.';
+const PHOTOS_PERMISSION =
+  'Healuxa opens your photo library only when you choose a picture of a medical document to add to your records.';
 
 const GATEWAY = process.env.EXPO_PUBLIC_API_BASE_URL ?? process.env.API_BASE_URL;
 
@@ -47,6 +59,7 @@ const notificationBaseUrl = baseUrl(process.env.NOTIFICATION_BASE_URL, 'http://l
 const journeyBaseUrl = baseUrl(process.env.JOURNEY_BASE_URL, 'http://localhost:8000');
 const assessmentBaseUrl = baseUrl(process.env.ASSESSMENT_BASE_URL, 'http://localhost:8003');
 const aiBaseUrl = baseUrl(process.env.AI_BASE_URL, 'http://localhost:8017');
+const profileBaseUrl = baseUrl(process.env.PROFILE_BASE_URL, 'http://localhost:8002');
 
 export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
@@ -70,6 +83,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       CFBundleLocalizations: ['en', 'ar', 'fa'],
       NSFaceIDUsageDescription:
         'Healuxa uses Face ID to unlock your signed-in session on this device when you turn on biometric unlock.',
+      NSCameraUsageDescription: CAMERA_PERMISSION,
+      NSPhotoLibraryUsageDescription: PHOTOS_PERMISSION,
     },
     privacyManifests: {
       NSPrivacyTracking: false,
@@ -89,6 +104,27 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
         },
         {
           NSPrivacyCollectedDataType: 'NSPrivacyCollectedDataTypeUserID',
+          NSPrivacyCollectedDataTypeLinked: true,
+          NSPrivacyCollectedDataTypeTracking: false,
+          NSPrivacyCollectedDataTypePurposes: ['NSPrivacyCollectedDataTypePurposeAppFunctionality'],
+        },
+        {
+          // Medical documents the user uploads to their records (encrypted at rest, shared only by consent).
+          NSPrivacyCollectedDataType: 'NSPrivacyCollectedDataTypeHealth',
+          NSPrivacyCollectedDataTypeLinked: true,
+          NSPrivacyCollectedDataTypeTracking: false,
+          NSPrivacyCollectedDataTypePurposes: ['NSPrivacyCollectedDataTypePurposeAppFunctionality'],
+        },
+        {
+          // A photo of a document, only when the user takes or picks one for their records.
+          NSPrivacyCollectedDataType: 'NSPrivacyCollectedDataTypePhotosorVideos',
+          NSPrivacyCollectedDataTypeLinked: true,
+          NSPrivacyCollectedDataTypeTracking: false,
+          NSPrivacyCollectedDataTypePurposes: ['NSPrivacyCollectedDataTypePurposeAppFunctionality'],
+        },
+        {
+          // Concierge and assistant messages the user writes.
+          NSPrivacyCollectedDataType: 'NSPrivacyCollectedDataTypeOtherUserContent',
           NSPrivacyCollectedDataTypeLinked: true,
           NSPrivacyCollectedDataTypeTracking: false,
           NSPrivacyCollectedDataTypePurposes: ['NSPrivacyCollectedDataTypePurposeAppFunctionality'],
@@ -124,11 +160,17 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       backgroundColor: '#F7F4EF',
     },
     // Only what the app needs; expo-notifications adds POST_NOTIFICATIONS on Android 13+.
-    permissions: ['USE_BIOMETRIC', 'USE_FINGERPRINT'],
+    // CAMERA: photographing a document for the records (asked only when the user taps "Take a photo").
+    permissions: ['USE_BIOMETRIC', 'USE_FINGERPRINT', 'CAMERA'],
+    // Photos and files come from the system photo picker / document picker, which need no storage or
+    // media permission (Google Play's photo and video permissions policy).
     blockedPermissions: [
       'android.permission.SYSTEM_ALERT_WINDOW',
       'android.permission.READ_EXTERNAL_STORAGE',
       'android.permission.WRITE_EXTERNAL_STORAGE',
+      'android.permission.READ_MEDIA_IMAGES',
+      'android.permission.READ_MEDIA_VIDEO',
+      'android.permission.READ_MEDIA_VISUAL_USER_SELECTED',
       'android.permission.RECORD_AUDIO',
     ],
     intentFilters: [
@@ -136,9 +178,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
         action: 'VIEW',
         autoVerify: true,
         data: [
-          { scheme: 'https', host: LINK_DOMAIN, pathPrefix: '/providers' },
-          { scheme: 'https', host: LINK_DOMAIN, pathPrefix: '/facilities' },
-          { scheme: 'https', host: LINK_DOMAIN, pathPrefix: '/services' },
+          ...LINK_PATHS.map((p) => ({ scheme: 'https', host: LINK_DOMAIN, pathPrefix: p })),
+          ...LINK_LOCALES.flatMap((l) => LINK_PATHS.map((p) => ({ scheme: 'https', host: LINK_DOMAIN, pathPrefix: `/${l}${p}` }))),
         ],
         category: ['BROWSABLE', 'DEFAULT'],
       },
@@ -178,12 +219,24 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
         android: {
           // Cleartext only for local development/E2E builds that talk to http://10.0.2.2.
           usesCleartextTraffic: IS_LOCAL,
+          // Google Play requires a recent target API level for new apps and updates.
+          compileSdkVersion: 36,
+          targetSdkVersion: 36,
         },
         ios: {
           // iOS 27 terminates apps built with the iOS 27 SDK that have not adopted the UIKit scene life
           // cycle (App Review 2.1 rejection of 1.0.0 (2)). Requires expo >= 57.0.23.
           enableSceneSupport: true,
         },
+      },
+    ],
+    [
+      'expo-image-picker',
+      {
+        cameraPermission: CAMERA_PERMISSION,
+        photosPermission: PHOTOS_PERMISSION,
+        // Documents are photographed, never filmed: no microphone permission.
+        microphonePermission: false,
       },
     ],
     './plugins/withAndroidReleaseSigning',
@@ -199,6 +252,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     journeyBaseUrl,
     assessmentBaseUrl,
     aiBaseUrl,
+    profileBaseUrl,
     linkDomain: LINK_DOMAIN,
     supportEmail: process.env.SUPPORT_EMAIL ?? 'privacy@healuxa.ae',
     privacyPolicyUrl: process.env.PRIVACY_POLICY_URL ?? `https://${LINK_DOMAIN}/privacy`,

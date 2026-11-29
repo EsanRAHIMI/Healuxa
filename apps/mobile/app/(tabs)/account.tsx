@@ -91,6 +91,7 @@ export default function Account() {
         {signedIn ? item('phone-portrait-outline', 'account.sessions', '/account/sessions', 'account-sessions') : null}
         {item('language-outline', 'account.language', '/account/language', 'account-language')}
         {signedIn ? item('finger-print-outline', 'account.security', '/account/security', 'account-security') : null}
+        {signedIn ? item('document-lock-outline', 'records.title', '/records', 'account-records') : null}
         {signedIn ? item('mail-unread-outline', 'inbox.title', '/notifications', 'account-inbox') : null}
         {signedIn ? item('notifications-outline', 'prefs.title', '/account/notifications', 'account-notifications') : null}
         <Item icon="document-text-outline" label={t('account.privacy')} onPress={() => Linking.openURL(config.privacyPolicyUrl)} />
