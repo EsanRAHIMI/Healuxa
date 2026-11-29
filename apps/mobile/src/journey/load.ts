@@ -1,5 +1,5 @@
 import type { ApiClient } from '../api/client';
-import type { Appointment, Journey, NextAction, Roadmap } from '../api/types';
+import type { Appointment, Journey, NextAction, Referral, Roadmap } from '../api/types';
 
 export interface JourneyPlan {
   /** null when the customer has no active journey yet */
@@ -7,13 +7,19 @@ export interface JourneyPlan {
   roadmap: Roadmap | null;
   /** bookings behind scheduled steps, by appointment id (for the branch time zone of the date shown) */
   appointments: Record<string, Appointment>;
+  /** referrals to other providers for steps of this journey (newest first) */
+  referrals: Referral[];
 }
 
-/** transformation: getJourneyByUser → getRoadmap, plus appointment: getAppointment per booked step. */
+/** transformation: getJourneyByUser → getRoadmap + listReferrals, plus appointment: getAppointment per booked step. */
 export async function loadJourneyPlan(api: ApiClient, token: string, userId: string): Promise<JourneyPlan> {
   const journey = await api.journeys.getActive(token, userId);
-  if (!journey) return { journey: null, roadmap: null, appointments: {} };
-  const roadmap = await api.journeys.roadmap(token, journey.id);
+  if (!journey) return { journey: null, roadmap: null, appointments: {}, referrals: [] };
+  // Referrals that cannot be read must not hide the plan.
+  const [roadmap, referrals] = await Promise.all([
+    api.journeys.roadmap(token, journey.id),
+    (async () => (await api.journeys.referrals(token, journey.id)).data)().catch((): Referral[] => []),
+  ]);
   const ids = roadmap.phases
     .flatMap((p) => p.milestones)
     .filter((m) => m.appointment_id && m.status !== 'completed')
@@ -29,7 +35,7 @@ export async function loadJourneyPlan(api: ApiClient, token: string, userId: str
       }
     })
   );
-  return { journey, roadmap, appointments };
+  return { journey, roadmap, appointments, referrals };
 }
 
 export interface JourneySummary {

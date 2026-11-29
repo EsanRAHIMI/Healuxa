@@ -4,7 +4,7 @@
  * The journey is a coordination plan only: nothing here (or in the copy it selects) recommends a
  * treatment or a test. Names come from `code` (+ goal) so they can be localised on the device.
  */
-import { GOAL_CODES, type AssessmentResponse, type GoalCode, type Milestone, type Roadmap, type RoadmapPhase } from '../api/types';
+import { GOAL_CODES, REFERRAL_CATEGORIES, type AssessmentResponse, type GoalCode, type Milestone, type Referral, type Roadmap, type RoadmapPhase } from '../api/types';
 import type { MessageKey } from '../i18n';
 
 export const MAX_GOALS = 3;
@@ -21,6 +21,7 @@ export const isGoalCode = (v: unknown): v is GoalCode => (GOAL_CODES as readonly
 
 const KNOWN_PHASES = new Set(['understand', 'consult', 'care', 'follow_up']);
 const KNOWN_STEPS = new Set(['intake_assessment', 'consultation', 'care', 'follow_up', 'progress_review']);
+const KNOWN_STATUSES = new Set(['pending', 'scheduled', 'in_progress', 'completed', 'blocked', 'cancelled']);
 const BOOKABLE = new Set(['consultation', 'care', 'follow_up']);
 
 type Translate = (key: MessageKey, params?: Record<string, string | number>) => string;
@@ -36,8 +37,22 @@ export function phaseLabel(phase: Pick<RoadmapPhase, 'code' | 'name'>, t: Transl
   return phase.code && KNOWN_PHASES.has(phase.code) ? t(`journey.phase.${phase.code}` as MessageKey) : phase.name;
 }
 
+export const isReferralCategory = (v: unknown): v is (typeof REFERRAL_CATEGORIES)[number] =>
+  (REFERRAL_CATEGORIES as readonly unknown[]).includes(v);
+
+export function referralCategoryLabel(category: string | null | undefined, t: Translate): string {
+  return isReferralCategory(category) ? t(`referral.category.${category}`) : t('referral.category.other');
+}
+
 /** Localised step name from `code` (+ goal label); falls back to the server title for an unknown code. */
-export function stepLabel(step: { code?: string | null; goal?: string | null; title?: string }, t: Translate): string {
+export function stepLabel(
+  step: { code?: string | null; goal?: string | null; title?: string; service_category?: string | null; party_name?: string | null },
+  t: Translate
+): string {
+  if (step.code === 'referral') {
+    const category = referralCategoryLabel(step.service_category, t);
+    return step.party_name ? t('referral.stepWith', { category, name: step.party_name }) : category;
+  }
   const base = step.code && KNOWN_STEPS.has(step.code) ? t(`journey.step.${step.code}` as MessageKey) : step.title ?? '';
   const goal = goalLabel(step.goal, t);
   return goal ? `${base} · ${goal}` : base;
@@ -50,7 +65,8 @@ export const sortedSteps = (phase: RoadmapPhase): Milestone[] =>
   [...phase.milestones].sort((a, b) => (a.sequence ?? 0) - (b.sequence ?? 0));
 
 export function progress(roadmap: Roadmap | null | undefined): { done: number; total: number } {
-  const steps = (roadmap?.phases ?? []).flatMap((p) => p.milestones);
+  // Cancelled steps (declined or withdrawn referrals) do not count.
+  const steps = (roadmap?.phases ?? []).flatMap((p) => p.milestones).filter((m) => m.status !== 'cancelled');
   return { done: steps.filter((m) => m.status === 'completed').length, total: steps.length };
 }
 
@@ -73,8 +89,10 @@ export function intakeCompleted(roadmap: Roadmap | null | undefined): boolean {
 export type StepAction = 'intake' | 'book' | 'review' | 'appointment' | 'none';
 
 export function stepAction(phase: Pick<RoadmapPhase, 'status'>, step: Milestone): StepAction {
-  if (step.status === 'completed') return 'none';
+  if (step.status === 'completed' || step.status === 'cancelled') return 'none';
   if (step.appointment_id && (step.status === 'scheduled' || step.status === 'in_progress')) return 'appointment';
+  // A referred step is answered and booked from its referral card, with the named practice.
+  if (step.code === 'referral') return 'none';
   if (phase.status !== 'in_progress' || step.status !== 'pending') return 'none';
   if (step.code === 'intake_assessment') return 'intake';
   if (step.code && BOOKABLE.has(step.code)) return 'book';
@@ -84,8 +102,35 @@ export function stepAction(phase: Pick<RoadmapPhase, 'status'>, step: Milestone)
 
 /** Status label for a step; a pending step in a phase that has not started reads as "later". */
 export function stepStatusKey(phase: Pick<RoadmapPhase, 'status'>, step: Milestone): MessageKey {
+  if (step.code === 'referral' && step.care_state === 'referred') return 'referral.careState.referred';
+  if (step.status === 'blocked' && step.depends_on_milestone_id) return 'referral.careState.locked';
   if (step.status === 'pending' && phase.status !== 'in_progress') return 'journey.stepStatus.upcoming';
-  return `journey.stepStatus.${step.status}` as MessageKey;
+  return (KNOWN_STATUSES.has(step.status) ? `journey.stepStatus.${step.status}` : 'journey.stepStatus.pending') as MessageKey;
+}
+
+// referrals ----------------------------------------------------------------------
+/** What the customer can do with a referral right now. */
+export type ReferralAction = 'decide' | 'book' | 'locked' | 'appointment' | 'none';
+
+export function referralAction(referral: Pick<Referral, 'status' | 'allowed_actions' | 'step' | 'appointment_id'>): ReferralAction {
+  if (referral.allowed_actions.includes('customer_decision')) return 'decide';
+  if (referral.status === 'booked' && referral.appointment_id) return 'appointment';
+  if (referral.status !== 'accepted' || !referral.step) return 'none';
+  if (referral.step.status === 'blocked') return 'locked';
+  return referral.step.status === 'pending' ? 'book' : 'none';
+}
+
+/** Referrals worth showing: open ones, newest first; closed ones only while they still need nothing. */
+export const visibleReferrals = (referrals: Referral[]): Referral[] =>
+  referrals.filter((r) => ['pending', 'accepted', 'booked'].includes(r.status));
+
+/** Booking filter for a referred step: the receiving practice's services, linked to the step. */
+export function referralBookParams(referral: Pick<Referral, 'recipient' | 'step'>): Record<string, string> | null {
+  if (!referral.step || !referral.recipient.id || referral.recipient.type === 'concierge') return null;
+  return {
+    milestoneId: referral.step.milestone_id,
+    ...(referral.recipient.type === 'provider' ? { providerId: referral.recipient.id } : { facilityId: referral.recipient.id }),
+  };
 }
 
 // intake preferences -------------------------------------------------------------

@@ -162,3 +162,36 @@ describe('intake responses', () => {
     expect(intakeComplete({ ...answers, city: undefined })).toBe(false);
   });
 });
+
+describe('referral plan logic', () => {
+  const { referralAction, referralBookParams, progress: prog, stepLabel: label, stepAction: act } = jest.requireActual<typeof import('../journey/plan')>('../journey/plan');
+  const t = (key: string, p?: Record<string, string | number>) => `${key}${p ? JSON.stringify(p) : ''}`;
+  const base = { status: 'accepted' as const, allowed_actions: [] as string[], appointment_id: null, step: { milestone_id: 'M6', status: 'pending' as const, care_state: 'referred' as const } };
+
+  it('derives the next tap from the referral and its step', () => {
+    expect(referralAction({ ...base, allowed_actions: ['customer_decision'], status: 'pending' })).toBe('decide');
+    expect(referralAction(base)).toBe('book');
+    expect(referralAction({ ...base, step: { ...base.step, status: 'blocked', care_state: 'locked' } })).toBe('locked');
+    expect(referralAction({ ...base, status: 'booked', appointment_id: 'AP1' })).toBe('appointment');
+    expect(referralAction({ ...base, status: 'completed' })).toBe('none');
+  });
+
+  it('books with the receiving practice only', () => {
+    expect(referralBookParams({ recipient: { type: 'provider', id: 'PR1' }, step: base.step })).toEqual({ milestoneId: 'M6', providerId: 'PR1' });
+    expect(referralBookParams({ recipient: { type: 'concierge' }, step: base.step })).toBeNull();
+  });
+
+  it('names referred steps by category and practice, never offers manual completion, and skips cancelled steps in progress', () => {
+    expect(label({ code: 'referral', service_category: 'imaging', party_name: 'Bay Imaging' }, t as never)).toBe(
+      'referral.stepWith{"category":"referral.category.imaging","name":"Bay Imaging"}'
+    );
+    const phase = { status: 'in_progress' as const };
+    expect(act(phase, { id: 'M6', title: '', status: 'pending', code: 'referral' })).toBe('none');
+    expect(
+      prog({
+        journey_id: 'J',
+        phases: [{ id: 'P', name: '', sequence: 1, status: 'in_progress', milestones: [{ id: 'a', title: '', status: 'completed' }, { id: 'b', title: '', status: 'cancelled' }] }],
+      })
+    ).toEqual({ done: 1, total: 1 });
+  });
+});
