@@ -4,8 +4,9 @@
 - ``disabled``: the channel is off; deliveries are recorded as skipped.
 - ``smtp`` (email): real delivery through an SMTP relay. Requires ``ALLOW_REAL_DELIVERY=true`` and a
   ``ContactResolver`` able to find addresses.
-SMS, WhatsApp and push providers plug in by implementing ``ChannelDriver`` and registering a factory
-in ``REAL_DRIVERS``; none ships yet, so selecting one fails at startup instead of silently dropping.
+- ``native`` (push): APNs + FCM HTTP v1 (``channels/push.py``). Requires ``ALLOW_REAL_DELIVERY=true``.
+SMS and WhatsApp providers plug in by implementing ``ChannelDriver`` and registering a factory in
+``REAL_DRIVERS``; none ships yet, so selecting one fails at startup instead of silently dropping.
 """
 
 from __future__ import annotations
@@ -105,8 +106,15 @@ class SmtpEmailDriver:
 
 
 RealFactory = Callable[[Settings, ContactResolver], ChannelDriver]
+def _native_push(settings: Settings, contacts: ContactResolver) -> ChannelDriver:
+    from notification_service.channels.push import NativePushDriver
+
+    return NativePushDriver.from_settings(settings, contacts)
+
+
 REAL_DRIVERS: dict[tuple[str, str], RealFactory] = {
     ("email", "smtp"): SmtpEmailDriver,
+    ("push", "native"): _native_push,
 }
 
 

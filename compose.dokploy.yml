@@ -624,6 +624,13 @@ services:
       IDENTITY_INTROSPECT_URL: http://identity-service:8001/v1/auth/introspect
       DATABASE_URL: postgresql+asyncpg://hx_notification:${NOTIFICATION_DB_PASSWORD:?set NOTIFICATION_DB_PASSWORD}@postgres:5432/notification
       WEB_CONCURRENCY: '1'
+      ALLOW_REAL_DELIVERY: ${ALLOW_REAL_DELIVERY:-false}
+      PUSH_DRIVER: ${PUSH_DRIVER:-log}
+      APNS_KEY_P8: ${APNS_KEY_P8:-}
+      APNS_KEY_ID: ${APNS_KEY_ID:-}
+      APNS_TEAM_ID: ${APNS_TEAM_ID:-}
+      APNS_BUNDLE_ID: ${APNS_BUNDLE_ID:-ae.healuxa.app}
+      FCM_SERVICE_ACCOUNT_JSON: ${FCM_SERVICE_ACCOUNT_JSON:-}
     expose:
     - '8022'
     depends_on:
