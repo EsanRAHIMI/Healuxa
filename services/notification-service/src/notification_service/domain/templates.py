@@ -43,6 +43,27 @@ LABELS: dict[str, dict[str, dict[str, str]]] = {
         "suspended": {"en": "Suspended", "ar": "موقوف", "fa": "تعلیق‌شده"},
         "offboarded": {"en": "Offboarded", "ar": "منتهٍ", "fa": "خارج‌شده"},
     },
+    "referral_category": {
+        "lab": {"en": "Laboratory tests", "ar": "فحوصات مخبرية", "fa": "آزمایش‌ها"},
+        "imaging": {"en": "Imaging", "ar": "تصوير طبي", "fa": "تصویربرداری"},
+        "specialist": {"en": "Specialist visit", "ar": "زيارة أخصائي", "fa": "ویزیت متخصص"},
+        "treatment": {"en": "Treatment", "ar": "علاج", "fa": "درمان"},
+        "follow_up": {"en": "Follow-up visit", "ar": "زيارة متابعة", "fa": "ویزیت پیگیری"},
+    },
+    "referral_update": {
+        "customer_accepted": {"en": "accepted by the customer", "ar": "قبلها العميل", "fa": "مشتری پذیرفت"},
+        "customer_declined": {"en": "declined by the customer", "ar": "رفضها العميل", "fa": "مشتری نپذیرفت"},
+        "recipient_accepted": {"en": "accepted by the receiving practice", "ar": "قبلتها الجهة المحال إليها", "fa": "مرکز مقصد پذیرفت"},
+        "recipient_declined": {
+            "en": "not available at the receiving practice",
+            "ar": "غير متاحة لدى الجهة المحال إليها",
+            "fa": "در مرکز مقصد امکان‌پذیر نیست",
+        },
+        "cancelled": {"en": "withdrawn", "ar": "تم سحبها", "fa": "لغو شد"},
+        "booked": {"en": "booked", "ar": "تم الحجز", "fa": "رزرو شد"},
+        "booking_released": {"en": "booking cancelled", "ar": "أُلغي الحجز", "fa": "رزرو لغو شد"},
+        "completed": {"en": "completed", "ar": "اكتملت", "fa": "انجام شد"},
+    },
     "affiliation_status": {
         "pending": {"en": "Pending", "ar": "قيد الانتظار", "fa": "در انتظار"},
         "active": {"en": "Active", "ar": "نشط", "fa": "فعال"},
@@ -241,6 +262,62 @@ _TEMPLATES = [
             "en": ("Appointment reminder", "Reminder: your appointment is on {scheduled_at}."),
             "ar": ("تذكير بالموعد", "تذكير: موعدك بتاريخ {scheduled_at}."),
             "fa": ("یادآوری نوبت", "یادآوری: نوبت شما در {scheduled_at} است."),
+        },
+    ),
+    # Care coordination across providers (journey.referral_* and journey.milestone_unlocked). Bodies name
+    # only the category and the change; the referral note never leaves transformation-engine.
+    Template(
+        key="journey.referral_new",
+        category="appointments",
+        channels=DEFAULT_CHANNELS,
+        params={"category": "label:referral_category"},
+        texts={
+            "en": ("New referral in your journey", "You have been referred for: {category}. Open your journey to review it."),
+            "ar": ("إحالة جديدة في رحلتك", "تمت إحالتك من أجل: {category}. افتح رحلتك لمراجعتها."),
+            "fa": ("ارجاع جدید در مسیر شما", "برای {category} ارجاع داده شده‌اید. برای بررسی، مسیر خود را باز کنید."),
+        },
+    ),
+    Template(
+        key="journey.referral_received",
+        category="appointments",
+        channels=("in_app", "email"),
+        params={"category": "label:referral_category"},
+        texts={
+            "en": ("New referral received", "A customer has been referred to you for: {category}. Open your portal to respond."),
+            "ar": ("إحالة جديدة واردة", "تمت إحالة عميل إليكم من أجل: {category}. افتحوا البوابة للرد."),
+            "fa": ("ارجاع جدید دریافت شد", "مشتری‌ای برای {category} به شما ارجاع داده شده است. برای پاسخ، پورتال را باز کنید."),
+        },
+    ),
+    Template(
+        key="journey.referral_updated",
+        category="appointments",
+        channels=("in_app", "email"),
+        params={"category": "label:referral_category", "update": "label:referral_update"},
+        texts={
+            "en": ("Referral update", "{category} referral: {update}."),
+            "ar": ("تحديث الإحالة", "إحالة {category}: {update}."),
+            "fa": ("به‌روزرسانی ارجاع", "ارجاع {category}: {update}."),
+        },
+    ),
+    Template(
+        key="journey.referral_records_shared",
+        category="appointments",
+        channels=("in_app", "email"),
+        params={"category": "label:referral_category"},
+        texts={
+            "en": ("Records shared with you", "A referred customer shared records with you for: {category}. Open shared records in your portal."),
+            "ar": ("تمت مشاركة سجلات معكم", "شارك عميل مُحال سجلاته معكم من أجل: {category}. افتحوا السجلات المشتركة في البوابة."),
+            "fa": ("سوابق با شما به اشتراک گذاشته شد", "مشتری ارجاع‌شده سوابق خود را برای {category} با شما به اشتراک گذاشت. سوابق مشترک را در پورتال ببینید."),
+        },
+    ),
+    Template(
+        key="journey.step_unlocked",
+        category="appointments",
+        channels=DEFAULT_CHANNELS,
+        texts={
+            "en": ("Next step ready", "A step in your journey is ready to book. Open your journey to continue."),
+            "ar": ("الخطوة التالية جاهزة", "أصبحت خطوة في رحلتك جاهزة للحجز. افتح رحلتك للمتابعة."),
+            "fa": ("مرحله بعد آماده است", "یکی از مراحل مسیر شما آماده رزرو است. برای ادامه، مسیر خود را باز کنید."),
         },
     ),
     Template(
