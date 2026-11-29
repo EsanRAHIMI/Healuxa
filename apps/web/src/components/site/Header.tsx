@@ -66,6 +66,7 @@ export async function Header({ locale }: { locale: Locale }) {
     ? [
         { href: account, label: t("nav.home"), exact: true },
         { href: `/${locale}/journey`, label: t("nav.journey") },
+        { href: `/${locale}/assistant`, label: t("nav.assistant") },
         { href: `${account}/bookings`, label: t("nav.bookings") },
         { href: `${account}/concierge`, label: t("nav.concierge") },
         ...discover,

@@ -158,6 +158,7 @@ export default async function JourneyPage({ params, searchParams }: Props) {
               {t("journey.allDoneBody")}
             </Alert>
           ) : null}
+          <ButtonLink href={`/${locale}/assistant`} variant="secondary" data-testid="journey-ask-assistant">{t("assistant.askLink")}</ButtonLink>
           <p className="text-sm text-text-muted">{t("journey.coordinationNote")}</p>
           <Card className="bg-surface-muted shadow-none">
             <h2 className="text-lg">{t("journey.endTitle")}</h2>
