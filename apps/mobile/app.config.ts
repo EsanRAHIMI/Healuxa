@@ -121,7 +121,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     versionCode: 1,
     adaptiveIcon: {
       foregroundImage: './assets/adaptive-icon.png',
-      backgroundColor: '#F7F4EF',
+      // Deep Botanical (brand palette, packages/design-tokens `brand`).
+      backgroundColor: '#061C18',
     },
     // Only what the app needs; expo-notifications adds POST_NOTIFICATIONS on Android 13+.
     permissions: ['USE_BIOMETRIC', 'USE_FINGERPRINT'],
@@ -159,7 +160,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       'expo-notifications',
       {
         // Permission is only requested from the in-app opt-in when FEATURE_PUSH is enabled.
-        color: '#8C6A43',
+        // Deep Botanical (brand palette).
+        color: '#061C18',
       },
     ],
     [
@@ -168,8 +170,9 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
         image: './assets/splash-icon.png',
         imageWidth: 160,
         resizeMode: 'contain',
-        backgroundColor: '#F7F4EF',
-        dark: { image: './assets/splash-icon.png', backgroundColor: '#14110F' },
+        // Cream Ivory / Deep Botanical (brand palette; app.config cannot import the TS token package).
+        backgroundColor: '#FFF8EF',
+        dark: { image: './assets/splash-icon.png', backgroundColor: '#061C18' },
       },
     ],
     [

@@ -16,15 +16,20 @@ export function ProviderCard({ provider, locale }: { provider: Provider; locale:
   const t = getT(locale);
   const authorities = [...new Set((provider.verified_credentials ?? []).map((c) => c.issuing_authority).filter((a): a is string => !!a))];
   return (
-    <Card as="li" className="flex flex-col gap-3">
+    <Card as="li" className="flex flex-col gap-3 transition-shadow duration-[var(--hx-duration-base)] hover:shadow-md">
       <div className="flex items-start justify-between gap-3">
-        <div>
+        <div className="flex items-start gap-3">
+          <span aria-hidden="true" className="mt-0.5 flex size-11 shrink-0 items-center justify-center rounded-full bg-[image:var(--hx-gradient-aura)] font-serif text-lg text-text ring-1 ring-border">
+            {provider.display_name.trim().charAt(0)}
+          </span>
+          <div>
           <h3 className="text-xl">
             <Link href={`/${locale}/providers/${provider.id}`} className="text-text no-underline hover:underline" data-testid="provider-link">
               {provider.display_name}
             </Link>
           </h3>
           {provider.title ? <p className="text-text-muted">{provider.title}</p> : null}
+          </div>
         </div>
         <Badge tone="neutral">{t(`enums.providerType.${provider.type}`)}</Badge>
       </div>
@@ -90,7 +95,7 @@ export function OfferingCard({
     <Card as="li" className="flex flex-col gap-3" data-testid="offering">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <p className="text-sm font-medium tracking-wide text-accent uppercase">{specialtyLabel(offering.category)}</p>
+          <p className="text-sm font-medium text-accent">{specialtyLabel(offering.category)}</p>
           <h3 className="text-xl" data-testid="offering-name">
             {offering.name}
           </h3>
@@ -113,7 +118,7 @@ export function OfferingCard({
           </>
         ) : null}
       </p>
-      <div className="mt-auto rounded-md bg-surface-muted p-3">
+      <div className="mt-auto rounded-md bg-surface-raised p-3 ring-1 ring-inset ring-border">
         <FeeBreakdown offering={offering} locale={locale} />
       </div>
       {offering.status === "active" ? (

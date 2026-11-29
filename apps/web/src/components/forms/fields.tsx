@@ -7,9 +7,8 @@ import { buttonClass } from "@/components/ui/primitives";
 
 import { useFormCtx } from "./ActionForm";
 
-const control =
-  "block w-full min-h-11 rounded-md border border-border-strong bg-surface px-3 py-2 text-base text-text placeholder:text-text-muted " +
-  "aria-[invalid=true]:border-danger disabled:opacity-60";
+/** Shared control styling lives in globals.css (`.hx-control`, driven by the input component tokens). */
+const control = "hx-control";
 
 interface FieldBase {
   name: string;
@@ -197,7 +196,7 @@ export function SubmitButton({
 }: {
   children: ReactNode;
   pendingLabel: string;
-  variant?: "primary" | "secondary" | "danger" | "ghost";
+  variant?: "primary" | "secondary" | "ai" | "special" | "tertiary" | "danger" | "ghost";
   className?: string;
   name?: string;
   value?: string;

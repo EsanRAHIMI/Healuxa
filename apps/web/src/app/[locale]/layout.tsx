@@ -1,3 +1,4 @@
+import { colors } from "@healuxa/design-tokens";
 import { LOCALE_INFO } from "@healuxa/i18n";
 import type { Metadata, Viewport } from "next";
 import { cookies } from "next/headers";
@@ -29,8 +30,8 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#FAF8F5" },
-    { media: "(prefers-color-scheme: dark)", color: "#0E1416" },
+    { media: "(prefers-color-scheme: light)", color: colors.light.bg },
+    { media: "(prefers-color-scheme: dark)", color: colors.dark.bg },
   ],
 };
 

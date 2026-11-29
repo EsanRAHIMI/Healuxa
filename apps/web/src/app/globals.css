@@ -2,16 +2,21 @@
 @import "@healuxa/design-tokens/tokens.css";
 @import "@healuxa/design-tokens/theme.css";
 
+/* Every colour, radius, shadow, gradient and duration below comes from @healuxa/design-tokens. */
+
 @layer base {
   html {
     -webkit-text-size-adjust: 100%;
     text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+    background: var(--hx-color-bg);
   }
   body {
     background: var(--hx-color-bg);
     color: var(--hx-color-text);
     font-family: var(--hx-font-family-sans);
     line-height: 1.625;
+    font-feature-settings: "ss01", "cv11";
   }
   /* Arabic script: no letter-spacing, taller leading, and headings use the script's sans face. */
   html[dir="rtl"] {
@@ -28,30 +33,49 @@
   h3 {
     font-family: var(--hx-font-family-serif);
     font-weight: 500;
-    letter-spacing: -0.01em;
+    letter-spacing: var(--hx-tracking-tight);
+    line-height: 1.15;
     text-wrap: balance;
+  }
+  h1 {
+    letter-spacing: var(--hx-tracking-display);
+  }
+  html[dir="rtl"] :is(h1, h2, h3) {
+    font-weight: 600;
+    line-height: 1.45;
   }
   p {
     text-wrap: pretty;
   }
   a {
     color: var(--hx-color-primary);
-    text-underline-offset: 0.2em;
+    text-decoration-line: underline;
+    text-decoration-thickness: 1px;
+    text-decoration-color: color-mix(in oklab, currentColor 35%, transparent);
+    text-underline-offset: 0.22em;
+    transition: text-decoration-color var(--hx-duration-fast) var(--hx-ease-standard);
   }
+  a:hover {
+    text-decoration-color: var(--hx-color-ai);
+    text-decoration-thickness: 2px;
+  }
+  /* Focus: a Deep Botanical outline (3:1 on every surface) with an Electric Emerald halo. */
   :focus-visible {
-    outline: 3px solid var(--hx-color-focus);
+    outline: 2px solid var(--hx-color-focus);
     outline-offset: 2px;
-    border-radius: 4px;
+    box-shadow: 0 0 0 6px var(--hx-color-focus-halo);
+    border-radius: var(--hx-radius-sm);
   }
   ::selection {
-    background: var(--hx-color-primary-soft);
-    color: var(--hx-color-on-primary-soft);
+    background: var(--hx-color-surface-peach);
+    color: var(--hx-color-text);
   }
   @media (prefers-reduced-motion: reduce) {
     *,
     *::before,
     *::after {
       animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
       transition-duration: 0.01ms !important;
       scroll-behavior: auto !important;
     }
@@ -61,7 +85,7 @@
 @layer components {
   .hx-container {
     width: 100%;
-    max-width: 72rem;
+    max-width: 76rem;
     margin-inline: auto;
     padding-inline: 1rem;
   }
@@ -70,15 +94,129 @@
       padding-inline: 2rem;
     }
   }
+
+  /* Display type: Bodoni optical sizes at large sizes; Arabic script falls back to its sans face. */
+  .hx-display {
+    font-family: var(--hx-font-family-serif);
+    font-weight: 400;
+    letter-spacing: var(--hx-tracking-display);
+    line-height: 1.02;
+    font-variation-settings: "opsz" 96;
+  }
+  html[dir="rtl"] .hx-display {
+    font-weight: 600;
+    line-height: 1.3;
+  }
+
+  /* Small label above a heading: sentence case, emerald ink, led by the brand dot. */
+  .hx-kicker {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.875rem;
+    font-weight: 500;
+    color: var(--hx-color-accent);
+  }
+  .hx-kicker::before {
+    content: "";
+    inline-size: 0.5rem;
+    block-size: 0.5rem;
+    border-radius: 9999px;
+    background: var(--hx-color-ai);
+    box-shadow: 0 0 0 3px var(--hx-color-accent-soft);
+  }
+
+  /* Form controls share one definition (inputs, selects, textareas, filters). */
+  .hx-control {
+    display: block;
+    width: 100%;
+    min-height: 2.75rem;
+    border-radius: var(--hx-radius-md);
+    border: 1px solid var(--hx-input-default-border);
+    background: var(--hx-input-default-bg);
+    color: var(--hx-input-default-fg);
+    padding: 0.5rem 0.875rem;
+    font-size: 1rem;
+    transition:
+      border-color var(--hx-duration-fast) var(--hx-ease-standard),
+      box-shadow var(--hx-duration-fast) var(--hx-ease-standard);
+  }
+  .hx-control::placeholder {
+    color: var(--hx-input-default-placeholder);
+  }
+  .hx-control:hover {
+    border-color: var(--hx-color-primary);
+  }
+  .hx-control:focus-visible {
+    outline: 2px solid var(--hx-color-focus);
+    outline-offset: 0;
+    box-shadow: 0 0 0 5px var(--hx-color-focus-halo);
+    border-color: var(--hx-color-focus);
+    border-radius: var(--hx-radius-md);
+  }
+  .hx-control[aria-invalid="true"] {
+    border-color: var(--hx-input-invalid-border);
+  }
+  .hx-control:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+
+  /* Liquid glass: translucent chrome with a blur. Opaque fallback when blur is unavailable. */
+  .hx-glass {
+    background: var(--hx-color-surface-raised);
+    border-color: var(--hx-color-glass-border);
+  }
+  @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .hx-glass {
+      background: var(--hx-color-glass);
+      -webkit-backdrop-filter: blur(var(--hx-glass-blur)) saturate(var(--hx-glass-saturate));
+      backdrop-filter: blur(var(--hx-glass-blur)) saturate(var(--hx-glass-saturate));
+    }
+  }
+  @media (prefers-reduced-transparency: reduce) {
+    .hx-glass {
+      background: var(--hx-color-surface-raised);
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+  }
+
+  /* Skin-tone washes (ivory → nude → peach). */
+  .hx-skin {
+    background: var(--hx-gradient-skin);
+  }
+  .hx-glow {
+    background-image: var(--hx-gradient-glow);
+  }
+
+  /* An always-dark band in Deep Botanical (footer, closing call to action). Re-maps the tokens it needs;
+     use together with `hx-scope` so component tokens follow. */
+  .hx-botanical {
+    --hx-color-text: var(--hx-brand-cream-ivory);
+    --hx-color-text-muted: var(--hx-brand-soft-nude);
+    --hx-color-primary: var(--hx-brand-cream-ivory);
+    --hx-color-primary-hover: var(--hx-brand-soft-nude);
+    --hx-color-on-primary: var(--hx-brand-deep-botanical);
+    --hx-color-primary-soft: color-mix(in oklab, var(--hx-brand-soft-nude) 14%, transparent);
+    --hx-color-on-primary-soft: var(--hx-brand-cream-ivory);
+    --hx-color-border: color-mix(in oklab, var(--hx-brand-cream-ivory) 14%, transparent);
+    --hx-color-focus: var(--hx-brand-electric-emerald);
+    --hx-color-accent: var(--hx-brand-electric-emerald);
+    background: var(--hx-brand-deep-botanical);
+    color: var(--hx-color-text);
+    color-scheme: dark;
+  }
+
   .hx-prose > * + * {
     margin-top: 1rem;
   }
   .hx-prose h2 {
-    font-size: 1.5rem;
-    margin-top: 2.25rem;
+    font-size: 1.625rem;
+    margin-top: 2.5rem;
   }
   .hx-prose h3 {
-    font-size: 1.2rem;
+    font-size: 1.25rem;
     margin-top: 1.5rem;
   }
   .hx-prose ul {
@@ -92,5 +230,32 @@
   .hx-ltr-nums {
     unicode-bidi: isolate;
     font-variant-numeric: tabular-nums;
+  }
+
+  /* One orchestrated entrance for the landing hero; nothing else animates on load. */
+  @keyframes hx-rise {
+    from {
+      opacity: 0;
+      transform: translateY(14px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  @keyframes hx-breathe {
+    0%,
+    100% {
+      transform: scale(1);
+    }
+    50% {
+      transform: scale(1.035);
+    }
+  }
+  .hx-rise {
+    animation: hx-rise var(--hx-duration-calm) var(--hx-ease-silk) both;
+  }
+  .hx-breathe {
+    animation: hx-breathe 9s var(--hx-ease-standard) infinite;
   }
 }
