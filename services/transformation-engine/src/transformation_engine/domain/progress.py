@@ -11,9 +11,10 @@ from healuxa_py_common.events.envelope import EventActor
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from transformation_engine.domain import referral_rules as rules
 from transformation_engine.domain.plan_templates import STEP_INTAKE
 from transformation_engine.events.publisher import event_publisher
-from transformation_engine.infra.models import Journey, Milestone, Phase
+from transformation_engine.infra.models import Journey, Milestone, Phase, Referral
 
 
 async def ordered_phases(db: AsyncSession, journey_id: str) -> list[Phase]:
@@ -75,8 +76,64 @@ async def complete_milestone(
         journey.status = "active"
 
     await db.flush()
+    await sync_referral(db, milestone, rules.COMPLETED_ACTION, now=now, actor=actor)
+    await unlock_dependents(db, journey, milestone, now=now, actor=actor)
     await advance_phases(db, journey, now=now, actor=actor)
     return True
+
+
+async def sync_referral(db: AsyncSession, milestone: Milestone, action: str, *, now: datetime, actor: EventActor) -> None:
+    """Project a booking change of a referred step onto its referral (no-op when not allowed)."""
+    if not milestone.referral_id:
+        return
+    referral = await db.get(Referral, milestone.referral_id, with_for_update=True)
+    if referral is None:
+        return
+    if action not in rules.allowed_actions(referral.status, referral.recipient_status):
+        return
+    from transformation_engine.domain.referrals import transition  # circular at import time
+
+    if action == rules.BOOKED_ACTION:
+        if referral.status == rules.BOOKED and referral.appointment_id == milestone.appointment_id:
+            return  # the same booking moving through its lifecycle
+        referral.appointment_id = milestone.appointment_id
+    elif action == rules.BOOKING_RELEASED:
+        referral.appointment_id = None
+    await transition(db, referral, action, actor_type="system", actor=actor, now=now)
+
+
+async def unlock_dependents(db: AsyncSession, journey: Journey, milestone: Milestone, *, now: datetime, actor: EventActor) -> None:
+    """Steps waiting for ``milestone`` become bookable once it is completed."""
+    result = await db.execute(
+        select(Milestone)
+        .where(Milestone.depends_on_milestone_id == milestone.id, Milestone.status == "blocked")
+        .with_for_update()
+    )
+    for step in result.scalars():
+        step.status = "pending"
+        step.unlocked_at = now
+        payload = {
+            "journey_id": journey.id,
+            "user_id": journey.user_id,
+            "milestone_id": step.id,
+            "depends_on_milestone_id": milestone.id,
+            "unlocked_at": now.isoformat(),
+        }
+        if step.referral_id:
+            referral = await db.get(Referral, step.referral_id)
+            if referral is not None:
+                payload.update(
+                    {
+                        "referral_id": referral.id,
+                        "recipient_type": referral.recipient_type,
+                        "recipient_id": referral.recipient_id,
+                        "service_category": referral.service_category,
+                    }
+                )
+        await event_publisher.publish(
+            db=db, event_type="journey.milestone_unlocked", tenant_id=journey.tenant_id, payload=payload, actor=actor
+        )
+    await db.flush()
 
 
 async def advance_phases(db: AsyncSession, journey: Journey, *, now: datetime, actor: EventActor) -> None:
@@ -92,7 +149,8 @@ async def advance_phases(db: AsyncSession, journey: Journey, *, now: datetime, a
     current_assigned = False
     for phase in phases:
         steps = by_phase[phase.id]
-        done = bool(steps) and all(step.status == "completed" for step in steps)
+        # Cancelled steps (declined or withdrawn referrals) no longer hold a stage open.
+        done = bool(steps) and all(step.status in rules.FINISHED_STEP_STATUSES for step in steps)
         if done and not current_assigned:
             if phase.status != "completed":
                 phase.status = "completed"

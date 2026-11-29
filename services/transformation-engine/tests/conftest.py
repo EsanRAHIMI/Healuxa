@@ -23,6 +23,8 @@ _TRUNCATE_SQL = text(
     """
     TRUNCATE TABLE
         outbox_events,
+        referral_events,
+        referrals,
         journey_assessment_links,
         processed_events,
         idempotency_records,

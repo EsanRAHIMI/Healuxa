@@ -15,7 +15,8 @@ from typing import Any
 from healuxa_py_common.events.envelope import EventActor
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from transformation_engine.domain.progress import complete_milestone
+from transformation_engine.domain import referral_rules as rules
+from transformation_engine.domain.progress import complete_milestone, sync_referral
 from transformation_engine.domain.security import utcnow
 from transformation_engine.infra.event_models import CONSUMER_NAME, OUTCOME_ACKED, OUTCOME_REJECTED, OUTCOME_SKIPPED
 from transformation_engine.infra.event_repository import is_event_processed, record_processed_event
@@ -39,6 +40,8 @@ DETAIL_UNKNOWN_MILESTONE = "unknown_milestone"
 DETAIL_NOT_OWNER = "milestone_not_owned_by_user"
 DETAIL_ALREADY_COMPLETED = "milestone_already_completed"
 DETAIL_OTHER_APPOINTMENT = "milestone_linked_to_other_appointment"
+DETAIL_LOCKED = "milestone_locked"
+DETAIL_CANCELLED = "milestone_cancelled"
 
 
 @dataclass(frozen=True)
@@ -111,35 +114,62 @@ class AppointmentEventHandler:
             return OUTCOME_SKIPPED, DETAIL_NOT_OWNER
         if milestone.status == "completed":
             return OUTCOME_SKIPPED, DETAIL_ALREADY_COMPLETED
+        if milestone.status == "cancelled":
+            return OUTCOME_SKIPPED, DETAIL_CANCELLED
 
         appointment_id: str = payload["appointment_id"]
+        actor = EventActor(type="system", id=CONSUMER_NAME)
+        now = utcnow()
 
         if event_type in SCHEDULING_EVENTS:
+            if milestone.status == "blocked":
+                # Still waiting for the step it depends on: the booking stays outside the journey.
+                return OUTCOME_SKIPPED, DETAIL_LOCKED
             milestone.status = "scheduled"
             milestone.appointment_id = appointment_id
             milestone.scheduled_at = _parse_ts(payload.get("scheduled_at"))
+            self._record_party(milestone, payload)
+            await sync_referral(db, milestone, rules.BOOKED_ACTION, now=now, actor=actor)
             return OUTCOME_ACKED, None
 
         if event_type in RELEASING_EVENTS:
             # A late cancellation of a superseded appointment must not release its replacement.
             if milestone.appointment_id not in (None, appointment_id):
                 return OUTCOME_SKIPPED, DETAIL_OTHER_APPOINTMENT
+            if milestone.status == "blocked":
+                return OUTCOME_SKIPPED, DETAIL_LOCKED
             milestone.status = "pending"
             milestone.appointment_id = None
             milestone.scheduled_at = None
+            await sync_referral(db, milestone, rules.BOOKING_RELEASED, now=now, actor=actor)
             return OUTCOME_ACKED, None
+
+        if milestone.status == "blocked":
+            return OUTCOME_SKIPPED, DETAIL_LOCKED
+        self._record_party(milestone, payload)
 
         milestone.scheduled_at = _parse_ts(payload.get("scheduled_at")) or milestone.scheduled_at
         await complete_milestone(
             db,
             journey,
             milestone,
-            now=_parse_ts(payload.get("completed_at")) or utcnow(),
-            actor=EventActor(type="system", id=CONSUMER_NAME),
+            now=_parse_ts(payload.get("completed_at")) or now,
+            actor=actor,
             appointment_id=appointment_id,
             provider_id=payload.get("provider_id"),
         )
         return OUTCOME_ACKED, None
+
+    @staticmethod
+    def _record_party(milestone: Milestone, payload: dict[str, Any]) -> None:
+        """Who delivers the step, from its booking. A referred step keeps the referral's recipient and
+        only gains the other half (the practitioner seen at the referred clinic, or vice versa)."""
+        for attr in ("provider_id", "facility_id"):
+            value = payload.get(attr)
+            if milestone.referral_id and getattr(milestone, attr):
+                continue
+            if isinstance(value, str) and 10 <= len(value) <= 36:
+                setattr(milestone, attr, value)
 
 
 appointment_event_handler = AppointmentEventHandler()

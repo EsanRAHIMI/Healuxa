@@ -12,6 +12,12 @@ class Settings(ServiceSettings):
     identity_introspect_url: str = "http://localhost:8001/v1/auth/introspect"
     service_auth_client_id: str = "healuxa-internal"
     service_auth_client_secret: str = "dev-service-secret-change-me"
+    # Referrals: practice membership and recipient checks against provider-service (service token).
+    identity_service_token_url: str = "http://localhost:8001/v1/auth/service-token"
+    provider_service_url: str = "http://localhost:8005"
+    provider_timeout_seconds: float = 3.0
+    # Facility staff roles that act for their facility on referrals (same default as shared records).
+    referral_facility_roles: str = "facility_admin,scheduler"
     # TechSpec §25.2 placeholders — not used in scaffold
     mongodb_uri: str | None = None
     ai_orchestrator_url: str = "http://localhost:8017"
