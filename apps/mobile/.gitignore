@@ -18,3 +18,5 @@ GoogleService-Info.plist
 .env
 .env.*
 !.env.example
+e2e/.stack/
+e2e/.evidence/

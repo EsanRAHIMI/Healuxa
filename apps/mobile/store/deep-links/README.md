@@ -1,8 +1,12 @@
 # Universal links / App Links — files the web host must serve
 
 The app declares `applinks:healuxa.ae` (iOS associated domains) and an `autoVerify` intent filter
-for `https://healuxa.ae/providers*`, `/facilities*`, `/services*` (Android). Verification only
-succeeds when `healuxa.ae` serves these files:
+(Android) for the web pages the app can open, with and without the locale prefix the web uses:
+`/{en,ar,fa}/providers`, `/facilities`, `/services` (campaign links), `/book/<serviceId>`,
+`/account/bookings/<id>` (booking e-mails), `/account/concierge`, `/account/records`, `/journey`,
+`/assistant`, `/medical-travel`. `app/+native-intent.tsx` maps each URL to an app screen
+(`src/linking/resolve.ts`, tested); utm_* parameters are dropped. Verification only succeeds when
+`healuxa.ae` serves these files (the web app does not serve them yet):
 
 | File | URL | Requirements |
 |---|---|---|
@@ -11,7 +15,7 @@ succeeds when `healuxa.ae` serves these files:
 
 Placeholders to replace (owner):
 
-- `APPLE_TEAM_ID` — the Apple Developer team id that owns `ae.healuxa.app`.
+- Apple team id — filled with `4A6WSFKR2T` (from the build-2/3 release config); confirm it is the team that owns `ae.healuxa.app`.
 - `PLAY_APP_SIGNING_KEY_SHA256_FINGERPRINT` — Play Console → App integrity → App signing key certificate.
 - `UPLOAD_KEY_SHA256_FINGERPRINT` — `keytool -list -v -keystore upload.jks` of the upload key.
 
