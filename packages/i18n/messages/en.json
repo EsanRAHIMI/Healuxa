@@ -1500,7 +1500,8 @@
       "care": "Care agreed with your practitioner — {goal}",
       "follow_up": "Follow-up visit — {goal}",
       "progress_review": "Review your progress",
-      "other": "Plan step"
+      "other": "Plan step",
+      "referral": "{category} with {name}"
     },
     "stepBody": {
       "intake_assessment": "A few questions about timing, location and preferences so we can coordinate around you.",
@@ -1508,14 +1509,16 @@
       "care": "Book the service you and your practitioner agreed on.",
       "follow_up": "Book a follow-up visit when your practitioner recommends one.",
       "progress_review": "Look back at what has been done and decide whether to continue.",
-      "other": "Part of your plan."
+      "other": "Part of your plan.",
+      "referral": "Arranged by a referral. Once you accept, book it with the named provider."
     },
     "stepStatus": {
       "pending": "To do",
       "scheduled": "Booked",
       "in_progress": "In progress",
       "completed": "Done",
-      "blocked": "On hold"
+      "blocked": "On hold",
+      "cancelled": "Cancelled"
     },
     "answerQuestions": "Answer a few questions",
     "findProviders": "Find verified providers",
@@ -1567,7 +1570,18 @@
       "saving": "Saving…",
       "alreadyDone": "You have already answered these questions for this journey.",
       "noJourney": "Start a journey first."
-    }
+    },
+    "careState": {
+      "planned": "To do",
+      "locked": "Waiting",
+      "referred": "Referred",
+      "booked": "Booked",
+      "done": "Done",
+      "cancelled": "Cancelled"
+    },
+    "with": "With {name}",
+    "waitsFor": "Available after: {step}",
+    "reviewReferral": "Review referral"
   },
   "live": {
     "on": "Live"
@@ -1614,6 +1628,124 @@
       "openCalendar": "Open calendar",
       "setup": "Finish setting up",
       "publicProfile": "View public profile"
+    }
+  },
+  "referrals": {
+    "journeyTitle": "Referrals",
+    "journeyLead": "A practitioner can refer you to another provider for one step. Nothing is booked or shared until you choose.",
+    "category": {
+      "lab": "Laboratory tests",
+      "imaging": "Imaging",
+      "specialist": "Specialist visit",
+      "treatment": "Treatment",
+      "follow_up": "Follow-up visit"
+    },
+    "status": {
+      "pending": "Awaiting the customer",
+      "accepted": "Accepted",
+      "declined": "Declined by the customer",
+      "rejected": "Not available",
+      "cancelled": "Withdrawn",
+      "booked": "Booked",
+      "completed": "Completed"
+    },
+    "statusMine": {
+      "pending": "Needs your answer",
+      "accepted": "Accepted — ready to book",
+      "declined": "You declined",
+      "rejected": "Not available at this practice",
+      "cancelled": "Withdrawn",
+      "booked": "Booked",
+      "completed": "Completed"
+    },
+    "recipientStatus": {
+      "pending": "Practice has not answered yet",
+      "accepted": "Accepted by the practice",
+      "declined": "Declined by the practice"
+    },
+    "from": "Referred by {name}",
+    "fromConcierge": "Arranged by your concierge",
+    "to": "With {name}",
+    "createdOn": "Referred on {date}",
+    "locked": "Book this once the step before it is done.",
+    "note": "Note",
+    "accept": "Accept",
+    "decline": "Decline",
+    "declineTitle": "Decline this referral?",
+    "declineBody": "The step is removed from your plan. You can ask your practitioner or the concierge for another option.",
+    "acceptedMsg": "Referral accepted.",
+    "declinedMsg": "Referral declined.",
+    "book": "Book with {name}",
+    "shareTitle": "Share records with {name}",
+    "shareLead": "Optional. Only the records you tick are shared, and only until the date you choose. You can stop sharing at any time.",
+    "shareExpiry": "Share for",
+    "shareDays": "{days} days",
+    "shareButton": "Share selected records",
+    "shareNone": "You have no records to share yet.",
+    "addRecords": "Add records",
+    "sharedMsg": "Records shared.",
+    "sharedUntil": "{count, plural, one {# record} other {# records}} shared until {date}",
+    "sharedEnded": "Sharing ended",
+    "stopSharing": "Stop sharing",
+    "stoppedMsg": "Sharing stopped.",
+    "pickRecord": "Choose at least one record.",
+    "history": "History",
+    "action": {
+      "created": "Referred",
+      "customer_accepted": "Accepted by the customer",
+      "customer_declined": "Declined by the customer",
+      "recipient_accepted": "Accepted by the practice",
+      "recipient_declined": "Declined by the practice",
+      "cancelled": "Withdrawn",
+      "booked": "Booked",
+      "booking_released": "Booking cancelled",
+      "completed": "Completed",
+      "records_shared": "Records shared"
+    },
+    "portal": {
+      "inTitle": "Referrals in",
+      "outTitle": "Referrals out",
+      "toAnswer": "Referrals to answer",
+      "awaitingCustomer": "Awaiting customer",
+      "outOpen": "Open referrals out",
+      "followUps": "Follow-ups due",
+      "noneIn": "No open referrals to your practice.",
+      "noneOut": "No open referrals from your practice.",
+      "openAll": "All referrals",
+      "pageTitle": "Referrals",
+      "pageLead": "Customers referred to and from your practice. You see a referral only while you are a member of the practice involved.",
+      "customer": "Customer {id}",
+      "acceptRecipient": "Accept referral",
+      "declineRecipient": "Decline",
+      "declineTitle": "Decline this referral?",
+      "declineBody": "The customer and the referring practice are told it is not available here.",
+      "reason": "Reason",
+      "reasons": {
+        "no_capacity": "No capacity",
+        "not_offered": "Service not offered",
+        "customer_preference": "Customer preference",
+        "other": "Other"
+      },
+      "cancel": "Withdraw",
+      "cancelTitle": "Withdraw this referral?",
+      "cancelBody": "The customer is told and the step is removed from their plan.",
+      "decidedMsg": "Answer saved.",
+      "cancelledMsg": "Referral withdrawn.",
+      "sharedRecords": "Records shared with you",
+      "newTitle": "New referral",
+      "newLead": "Refer a customer you have seen to another verified provider or facility for one step of their journey.",
+      "fromAppointment": "Customer and appointment",
+      "recipient": "Refer to",
+      "categoryLabel": "For",
+      "dependsOn": "Waits for (optional)",
+      "dependsNone": "Nothing — bookable now",
+      "dependsOption": "{category} with {name}",
+      "noteLabel": "Logistics note (optional)",
+      "noteHint": "Seen by the customer and the receiving practice only. Never sent in notifications. Keep clinical details out.",
+      "submit": "Send referral",
+      "createdMsg": "Referral sent.",
+      "noAppointments": "No appointments linked to a customer journey yet.",
+      "pick": "Choose…"
     }
   }
 }

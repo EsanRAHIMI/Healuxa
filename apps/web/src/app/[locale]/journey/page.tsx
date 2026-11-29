@@ -8,11 +8,14 @@ import { CheckboxField, SubmitButton } from "@/components/forms/fields";
 import { Form } from "@/components/forms/Form";
 import { AutoRefresh } from "@/components/journey/AutoRefresh";
 import { JourneyTimeline, stepHref } from "@/components/journey/JourneyTimeline";
+import { ReferralCard } from "@/components/journey/ReferralCard";
+import { LiveRefresh } from "@/components/live/LiveRefresh";
 import { Alert, Badge, ButtonLink, Card, PageHeader, Section } from "@/components/ui/primitives";
 import { getSession } from "@/lib/auth/session";
 import { getT, resolveLocale } from "@/lib/i18n";
-import { GOAL_CODES, isGoalCode, stepLabel } from "@/lib/journey";
+import { GOAL_CODES, isGoalCode, referralBookHref, referralCategoryLabel, stepLabel } from "@/lib/journey";
 import { loadJourney } from "@/lib/journey-server";
+import { listMyGrants, listMyRecords } from "@/lib/records";
 import { qp } from "@/lib/query";
 import { privateMetadata } from "@/lib/seo";
 
@@ -91,11 +94,21 @@ export default async function JourneyPage({ params, searchParams }: Props) {
     );
   }
 
-  const { journey, phases } = res.value;
+  const { journey, phases, referrals } = res.value;
   const steps = phases.flatMap((p) => p.milestones);
-  const done = steps.filter((s) => s.status === "completed").length;
+  // Cancelled steps (declined or withdrawn referrals) do not count towards progress.
+  const counted = steps.filter((s) => s.status !== "cancelled");
+  const done = counted.filter((s) => s.status === "completed").length;
+  const toReview = referrals.find((r) => r.allowed_actions.includes("customer_decision"));
+  const toBook = referrals.find((r) => referralBookHref(locale, r));
+  const shown = referrals.filter((r) => ["pending", "accepted", "booked"].includes(r.status) || r.allowed_actions.length > 0 || r.shared_grant_ids.length > 0);
+  // Records and grants only matter when a referral can be shared with; a failure hides sharing, not the journey.
+  const needsRecords = shown.some((r) => r.allowed_actions.includes("share") || r.shared_grant_ids.length > 0);
+  const [records, grants] = needsRecords
+    ? await Promise.all([listMyRecords().then((l) => l.data).catch(() => []), listMyGrants().catch(() => [])])
+    : [[], []];
   const current = phases.find((p) => p.status === "in_progress");
-  const next = current?.milestones.find((s) => s.status === "pending");
+  const next = current?.milestones.find((s) => s.status === "pending" && s.code !== "referral");
   const nextHref = next ? stepHref(locale, next) : null;
   const intake = steps.find((s) => s.code === "intake_assessment");
   const updating = qp(await searchParams, "updated") === "1" && intake?.status !== "completed";
@@ -103,6 +116,9 @@ export default async function JourneyPage({ params, searchParams }: Props) {
   return (
     <div className="hx-container py-12">
       {header}
+      <div className="-mt-4 mb-6 flex justify-end">
+        <LiveRefresh label={t("live.on")} />
+      </div>
       {updating ? (
         <>
           <AutoRefresh />
@@ -116,6 +132,19 @@ export default async function JourneyPage({ params, searchParams }: Props) {
           <h2 id="plan-title" className="mb-4 text-2xl">
             {t("journey.timelineTitle")}
           </h2>
+          {shown.length ? (
+            <section aria-labelledby="referrals-title" className="mb-8" data-testid="journey-referrals">
+              <h2 id="referrals-title" className="text-2xl">
+                {t("referrals.journeyTitle")}
+              </h2>
+              <p className="mt-1 mb-4 text-sm text-text-muted">{t("referrals.journeyLead")}</p>
+              <ul className="space-y-4">
+                {shown.map((r) => (
+                  <ReferralCard key={r.id} referral={r} steps={steps} records={records} grants={grants} locale={locale} />
+                ))}
+              </ul>
+            </section>
+          ) : null}
           <JourneyTimeline journey={journey} phases={phases} updating={updating} locale={locale} />
         </section>
         <aside className="space-y-6">
@@ -129,20 +158,40 @@ export default async function JourneyPage({ params, searchParams }: Props) {
               ))}
             </ul>
             <p className="mt-5 text-sm font-medium" id="journey-progress-label">
-              {t("journey.progress", { done, total: steps.length })}
+              {t("journey.progress", { done, total: counted.length })}
             </p>
             <div
               role="progressbar"
               aria-labelledby="journey-progress-label"
               aria-valuemin={0}
-              aria-valuemax={steps.length}
+              aria-valuemax={counted.length}
               aria-valuenow={done}
               className="mt-2 h-2 overflow-hidden rounded-full bg-surface-muted"
             >
-              <div className="h-full rounded-full bg-primary" style={{ inlineSize: `${steps.length ? Math.round((done / steps.length) * 100) : 0}%` }} />
+              <div className="h-full rounded-full bg-primary" style={{ inlineSize: `${counted.length ? Math.round((done / counted.length) * 100) : 0}%` }} />
             </div>
           </Card>
-          {next && !(updating && next.code === "intake_assessment") ? (
+          {toReview ? (
+            <Card className="border-primary" data-testid="journey-next">
+              <p className="text-sm font-medium tracking-wide text-accent uppercase">{t("journey.nextTitle")}</p>
+              <p className="mt-2 text-lg font-medium">
+                {referralCategoryLabel(t, toReview.service_category)} — {toReview.recipient.name}
+              </p>
+              <div className="mt-4">
+                <ButtonLink href={`#referral-${toReview.id}`}>{t("journey.reviewReferral")}</ButtonLink>
+              </div>
+            </Card>
+          ) : toBook ? (
+            <Card className="border-primary" data-testid="journey-next">
+              <p className="text-sm font-medium tracking-wide text-accent uppercase">{t("journey.nextTitle")}</p>
+              <p className="mt-2 text-lg font-medium">
+                {referralCategoryLabel(t, toBook.service_category)} — {toBook.recipient.name}
+              </p>
+              <div className="mt-4">
+                <ButtonLink href={referralBookHref(locale, toBook)!}>{t("referrals.book", { name: toBook.recipient.name ?? "" })}</ButtonLink>
+              </div>
+            </Card>
+          ) : next && !(updating && next.code === "intake_assessment") ? (
             <Card className="border-primary" data-testid="journey-next">
               <p className="text-sm font-medium tracking-wide text-accent uppercase">{t("journey.nextTitle")}</p>
               <p className="mt-2 text-lg font-medium">{stepLabel(t, next)}</p>
@@ -153,7 +202,7 @@ export default async function JourneyPage({ params, searchParams }: Props) {
               ) : null}
             </Card>
           ) : null}
-          {steps.length > 0 && done === steps.length ? (
+          {counted.length > 0 && done === counted.length ? (
             <Alert tone="success" role="status" title={t("journey.allDoneTitle")}>
               {t("journey.allDoneBody")}
             </Alert>

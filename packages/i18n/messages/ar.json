@@ -1500,7 +1500,8 @@
       "care": "الرعاية المتفق عليها مع ممارسك — {goal}",
       "follow_up": "زيارة متابعة — {goal}",
       "progress_review": "راجع تقدّمك",
-      "other": "خطوة في الخطة"
+      "other": "خطوة في الخطة",
+      "referral": "{category} لدى {name}"
     },
     "stepBody": {
       "intake_assessment": "بضعة أسئلة عن التوقيت والمكان والتفضيلات لننسّق بما يناسبك.",
@@ -1508,14 +1509,16 @@
       "care": "احجز الخدمة التي اتفقت عليها مع ممارسك.",
       "follow_up": "احجز زيارة متابعة عندما يوصي ممارسك بذلك.",
       "progress_review": "راجع ما تم إنجازه وقرّر إن كنت ستستمر.",
-      "other": "جزء من خطتك."
+      "other": "جزء من خطتك.",
+      "referral": "خطوة رتّبتها إحالة. بعد قبولك، احجزها لدى مقدم الخدمة المذكور."
     },
     "stepStatus": {
       "pending": "مطلوبة",
       "scheduled": "محجوزة",
       "in_progress": "قيد التنفيذ",
       "completed": "مكتملة",
-      "blocked": "معلّقة"
+      "blocked": "معلّقة",
+      "cancelled": "ملغاة"
     },
     "answerQuestions": "أجب عن بضعة أسئلة",
     "findProviders": "ابحث عن مقدّمي خدمة موثَّقين",
@@ -1567,7 +1570,18 @@
       "saving": "جارٍ الحفظ…",
       "alreadyDone": "لقد أجبت عن هذه الأسئلة لهذه الرحلة.",
       "noJourney": "ابدأ رحلة أولاً."
-    }
+    },
+    "careState": {
+      "planned": "للتنفيذ",
+      "locked": "بانتظار خطوة سابقة",
+      "referred": "محالة",
+      "booked": "محجوزة",
+      "done": "منجزة",
+      "cancelled": "ملغاة"
+    },
+    "with": "لدى {name}",
+    "waitsFor": "متاحة بعد: {step}",
+    "reviewReferral": "مراجعة الإحالة"
   },
   "live": {
     "on": "مباشر"
@@ -1614,6 +1628,124 @@
       "openCalendar": "فتح التقويم",
       "setup": "أكمل الإعداد",
       "publicProfile": "عرض الملف العام"
+    }
+  },
+  "referrals": {
+    "journeyTitle": "الإحالات",
+    "journeyLead": "يمكن لممارسك إحالتك إلى مقدم خدمة آخر لخطوة واحدة. لا يُحجز أو يُشارك شيء قبل أن تختار.",
+    "category": {
+      "lab": "فحوصات مخبرية",
+      "imaging": "تصوير طبي",
+      "specialist": "زيارة أخصائي",
+      "treatment": "علاج",
+      "follow_up": "زيارة متابعة"
+    },
+    "status": {
+      "pending": "بانتظار العميل",
+      "accepted": "مقبولة",
+      "declined": "رفضها العميل",
+      "rejected": "غير متاحة",
+      "cancelled": "مسحوبة",
+      "booked": "محجوزة",
+      "completed": "مكتملة"
+    },
+    "statusMine": {
+      "pending": "تحتاج إلى ردك",
+      "accepted": "مقبولة — جاهزة للحجز",
+      "declined": "رفضتها",
+      "rejected": "غير متاحة لدى هذه الجهة",
+      "cancelled": "مسحوبة",
+      "booked": "محجوزة",
+      "completed": "مكتملة"
+    },
+    "recipientStatus": {
+      "pending": "لم ترد الجهة بعد",
+      "accepted": "قبلتها الجهة",
+      "declined": "رفضتها الجهة"
+    },
+    "from": "أحالك {name}",
+    "fromConcierge": "رتّبها فريق الكونسيرج",
+    "to": "لدى {name}",
+    "createdOn": "تاريخ الإحالة {date}",
+    "locked": "احجز هذه الخطوة بعد إتمام الخطوة السابقة.",
+    "note": "ملاحظة",
+    "accept": "قبول",
+    "decline": "رفض",
+    "declineTitle": "رفض هذه الإحالة؟",
+    "declineBody": "ستُزال الخطوة من خطتك. يمكنك أن تطلب من ممارسك أو من الكونسيرج خيارًا آخر.",
+    "acceptedMsg": "تم قبول الإحالة.",
+    "declinedMsg": "تم رفض الإحالة.",
+    "book": "احجز لدى {name}",
+    "shareTitle": "مشاركة السجلات مع {name}",
+    "shareLead": "اختياري. تُشارك السجلات التي تحددها فقط، وحتى التاريخ الذي تختاره. يمكنك إيقاف المشاركة في أي وقت.",
+    "shareExpiry": "مدة المشاركة",
+    "shareDays": "{days} يومًا",
+    "shareButton": "مشاركة السجلات المحددة",
+    "shareNone": "لا توجد لديك سجلات للمشاركة بعد.",
+    "addRecords": "إضافة سجلات",
+    "sharedMsg": "تمت مشاركة السجلات.",
+    "sharedUntil": "{count, plural, one {سجل واحد} two {سجلان} few {# سجلات} many {# سجلًا} other {# سجل}} مشترك حتى {date}",
+    "sharedEnded": "انتهت المشاركة",
+    "stopSharing": "إيقاف المشاركة",
+    "stoppedMsg": "تم إيقاف المشاركة.",
+    "pickRecord": "اختر سجلًا واحدًا على الأقل.",
+    "history": "السجل",
+    "action": {
+      "created": "أُحيلت",
+      "customer_accepted": "قبلها العميل",
+      "customer_declined": "رفضها العميل",
+      "recipient_accepted": "قبلتها الجهة",
+      "recipient_declined": "رفضتها الجهة",
+      "cancelled": "سُحبت",
+      "booked": "حُجزت",
+      "booking_released": "أُلغي الحجز",
+      "completed": "اكتملت",
+      "records_shared": "شوركت السجلات"
+    },
+    "portal": {
+      "inTitle": "الإحالات الواردة",
+      "outTitle": "الإحالات الصادرة",
+      "toAnswer": "إحالات بانتظار الرد",
+      "awaitingCustomer": "بانتظار العميل",
+      "outOpen": "إحالات صادرة مفتوحة",
+      "followUps": "متابعات مستحقة",
+      "noneIn": "لا توجد إحالات مفتوحة إلى جهتك.",
+      "noneOut": "لا توجد إحالات مفتوحة من جهتك.",
+      "openAll": "كل الإحالات",
+      "pageTitle": "الإحالات",
+      "pageLead": "العملاء المحالون إلى جهتك ومنها. تظهر لك الإحالة فقط ما دمت عضوًا في الجهة المعنية.",
+      "customer": "العميل {id}",
+      "acceptRecipient": "قبول الإحالة",
+      "declineRecipient": "رفض",
+      "declineTitle": "رفض هذه الإحالة؟",
+      "declineBody": "سيُبلَّغ العميل والجهة المحيلة بأنها غير متاحة لديكم.",
+      "reason": "السبب",
+      "reasons": {
+        "no_capacity": "لا توجد سعة",
+        "not_offered": "الخدمة غير متوفرة",
+        "customer_preference": "رغبة العميل",
+        "other": "أخرى"
+      },
+      "cancel": "سحب",
+      "cancelTitle": "سحب هذه الإحالة؟",
+      "cancelBody": "سيُبلَّغ العميل وتُزال الخطوة من خطته.",
+      "decidedMsg": "تم حفظ الرد.",
+      "cancelledMsg": "تم سحب الإحالة.",
+      "sharedRecords": "سجلات مشتركة معكم",
+      "newTitle": "إحالة جديدة",
+      "newLead": "أحِل عميلًا قابلته إلى مقدم خدمة أو منشأة موثّقة أخرى لخطوة واحدة من رحلته.",
+      "fromAppointment": "العميل والموعد",
+      "recipient": "الإحالة إلى",
+      "categoryLabel": "من أجل",
+      "dependsOn": "تنتظر (اختياري)",
+      "dependsNone": "لا شيء — قابلة للحجز الآن",
+      "dependsOption": "{category} لدى {name}",
+      "noteLabel": "ملاحظة تنظيمية (اختياري)",
+      "noteHint": "يراها العميل والجهة المحال إليها فقط، ولا تُرسل في الإشعارات. لا تضع تفاصيل سريرية.",
+      "submit": "إرسال الإحالة",
+      "createdMsg": "تم إرسال الإحالة.",
+      "noAppointments": "لا توجد مواعيد مرتبطة برحلة عميل بعد.",
+      "pick": "اختر…"
     }
   }
 }
