@@ -208,6 +208,18 @@
     color-scheme: dark;
   }
 
+  /* In the dark scheme the page itself is Deep Botanical: lift the band so it still reads as a zone. */
+  :root[data-theme="dark"] .hx-botanical {
+    background: var(--hx-color-surface);
+    box-shadow: inset 0 0 0 1px var(--hx-color-glass-border);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) .hx-botanical {
+      background: var(--hx-color-surface);
+      box-shadow: inset 0 0 0 1px var(--hx-color-glass-border);
+    }
+  }
+
   .hx-prose > * + * {
     margin-top: 1rem;
   }

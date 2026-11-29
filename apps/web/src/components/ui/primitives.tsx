@@ -76,7 +76,7 @@ const badgeTones: Record<Tone, string> = {
 };
 
 export function Badge({ tone = "neutral", className, ...props }: ComponentProps<"span"> & { tone?: Tone }) {
-  return <span className={cn("inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-sm font-medium", badgeTones[tone], className)} {...props} />;
+  return <span className={cn("inline-flex max-w-full shrink-0 items-center gap-1 rounded-full px-2.5 py-0.5 text-sm font-medium", badgeTones[tone], className)} {...props} />;
 }
 
 const alertTones: Record<Exclude<Tone, "neutral" | "primary" | "accent" | "ai">, string> = {

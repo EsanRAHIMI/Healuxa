@@ -16,13 +16,13 @@ export function ProviderCard({ provider, locale }: { provider: Provider; locale:
   const t = getT(locale);
   const authorities = [...new Set((provider.verified_credentials ?? []).map((c) => c.issuing_authority).filter((a): a is string => !!a))];
   return (
-    <Card as="li" className="flex flex-col gap-3 transition-shadow duration-[var(--hx-duration-base)] hover:shadow-md">
+    <Card as="li" className="flex min-w-0 flex-col gap-3 transition-shadow duration-[var(--hx-duration-base)] hover:shadow-md">
       <div className="flex items-start justify-between gap-3">
-        <div className="flex items-start gap-3">
+        <div className="flex min-w-0 items-start gap-3">
           <span aria-hidden="true" className="mt-0.5 flex size-11 shrink-0 items-center justify-center rounded-full bg-[image:var(--hx-gradient-aura)] font-serif text-lg text-text ring-1 ring-border">
             {provider.display_name.trim().charAt(0)}
           </span>
-          <div>
+          <div className="min-w-0 break-words">
           <h3 className="text-xl">
             <Link href={`/${locale}/providers/${provider.id}`} className="text-text no-underline hover:underline" data-testid="provider-link">
               {provider.display_name}
