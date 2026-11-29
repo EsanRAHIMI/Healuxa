@@ -22,10 +22,16 @@ export default function Services() {
   const theme = useTheme();
   const api = useApi();
   const router = useRouter();
-  const params = useLocalSearchParams<{ category?: string; milestoneId?: string }>();
+  // providerId / facilityId: a referral books with one named practice (journey referral cards).
+  const params = useLocalSearchParams<{ category?: string; milestoneId?: string; providerId?: string; facilityId?: string }>();
+  const { providerId, facilityId } = params;
   const milestoneId = params.milestoneId || undefined;
   const [category, setCategory] = useState<string | undefined>(params.category || undefined);
-  const all = usePublic(() => api.directory.listServices({ limit: 100 }), [api]);
+  const all = usePublic(
+    () =>
+      api.directory.listServices({ ...(providerId ? { provider_id: providerId } : facilityId ? { facility_id: facilityId } : {}), limit: 100 }),
+    [api, providerId, facilityId]
+  );
   const filtered = usePublic(
     () => (category ? api.directory.listServices({ category, limit: 100 }) : Promise.resolve({ data: { data: [], page: { limit: 0, has_more: false } }, fromCache: false })),
     [api, category]

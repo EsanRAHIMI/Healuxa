@@ -15,13 +15,14 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, View } from 'react-native';
 
 import { ApiError } from '@/api/errors';
-import type { GoalCode, Milestone } from '@/api/types';
+import type { GoalCode, Milestone, Referral } from '@/api/types';
 import { useAuth } from '@/auth/AuthProvider';
 import { errorKey, useRemote } from '@/hooks/useRemote';
 import { type MessageKey, useI18n } from '@/i18n';
 import { GoalPicker } from '@/journey/GoalPicker';
 import { loadJourneyPlan } from '@/journey/load';
-import { goalLabel, intakeCompleted, progress, stepLabel } from '@/journey/plan';
+import { goalLabel, intakeCompleted, progress, referralBookParams, stepLabel, visibleReferrals } from '@/journey/plan';
+import { ReferralCard } from '@/journey/ReferralCard';
 import { Timeline } from '@/journey/Timeline';
 import { useApi } from '@/services';
 import { useTheme } from '@/theme';
@@ -55,6 +56,7 @@ export default function JourneyScreen() {
   const [creating, setCreating] = useState(false);
   const [flash, setFlash] = useState<MessageKey | null>(null);
   const [busyStepId, setBusyStepId] = useState<string | null>(null);
+  const [busyReferralId, setBusyReferralId] = useState<string | null>(null);
   const [ending, setEnding] = useState(false);
   const [noticeClosed, setNoticeClosed] = useState(false);
   const [pollsUsed, setPollsUsed] = useState(0);
@@ -123,6 +125,33 @@ export default function JourneyScreen() {
           }
         },
       },
+    ]);
+  };
+
+  const sendDecision = async (referral: Referral, decision: 'accept' | 'decline') => {
+    setBusyReferralId(referral.id);
+    try {
+      await auth.withAuth((tk) => api.journeys.decideReferral(tk, referral.id, decision, keyFor(`referral-${referral.id}-${decision}`)));
+      setFlash(decision === 'accept' ? 'referral.accepted' : 'referral.declined');
+      reload();
+    } catch (e) {
+      const err = asApiError(e);
+      // 409: answered elsewhere (for example on the web) in the meantime; the refreshed list shows it.
+      if (err.status === 409) reload();
+      else Alert.alert(t('referral.title'), t(errorKey(err)));
+    } finally {
+      setBusyReferralId(null);
+    }
+  };
+
+  const decide = (referral: Referral, decision: 'accept' | 'decline') => {
+    if (decision === 'accept') {
+      void sendDecision(referral, 'accept');
+      return;
+    }
+    Alert.alert(t('referral.decline'), t('referral.decline.confirm'), [
+      { text: t('common.cancel'), style: 'cancel' },
+      { text: t('referral.decline'), style: 'destructive', onPress: () => void sendDecision(referral, 'decline') },
     ]);
   };
 
@@ -200,6 +229,29 @@ export default function JourneyScreen() {
                 <View style={{ flex: total - done }} />
               </View>
             </View>
+          ) : null}
+
+          {visibleReferrals(plan.data?.referrals ?? []).length ? (
+            <Section title={t('referral.title')}>
+              <AppText muted>{t('referral.intro')}</AppText>
+              <View style={{ gap: theme.space(3) }} testID="journey-referrals">
+                {visibleReferrals(plan.data?.referrals ?? []).map((r) => (
+                  <ReferralCard
+                    key={r.id}
+                    referral={r}
+                    busy={busyReferralId === r.id}
+                    handlers={{
+                      onDecide: decide,
+                      onBook: (ref) => {
+                        const params = referralBookParams(ref);
+                        if (params) router.push({ pathname: '/services', params });
+                      },
+                      onAppointment: (id) => router.push({ pathname: '/appointments/[id]', params: { id } }),
+                    }}
+                  />
+                ))}
+              </View>
+            </Section>
           ) : null}
 
           <Section title={t('journey.plan')}>

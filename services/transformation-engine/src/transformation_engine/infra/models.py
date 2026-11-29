@@ -78,6 +78,67 @@ class Milestone(Base):
     due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    # Multi-provider coordination: who delivers the step (from its booking or its referral), the step it
+    # waits for (``blocked`` until that one completes) and the referral that created it.
+    provider_id: Mapped[str | None] = mapped_column(String(36))
+    facility_id: Mapped[str | None] = mapped_column(String(36))
+    party_name: Mapped[str | None] = mapped_column(String(160))
+    depends_on_milestone_id: Mapped[str | None] = mapped_column(
+        String(26), ForeignKey("milestones.id", ondelete="SET NULL"), index=True
+    )
+    referral_id: Mapped[str | None] = mapped_column(String(26))
+    unlocked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class Referral(Base):
+    """A referral from one party in a journey to another provider or facility for one step of care.
+
+    ``status`` follows the customer's decision and the booking; ``recipient_status`` is the receiving
+    organisation's answer. Every change is appended to ``referral_events`` (the audit trail).
+    """
+
+    __tablename__ = "referrals"
+
+    id: Mapped[str] = mapped_column(String(26), primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    journey_id: Mapped[str] = mapped_column(String(26), ForeignKey("journeys.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[str] = mapped_column(String(26), nullable=False)
+    source_milestone_id: Mapped[str | None] = mapped_column(String(26), ForeignKey("milestones.id", ondelete="SET NULL"))
+    milestone_id: Mapped[str | None] = mapped_column(String(26), ForeignKey("milestones.id", ondelete="SET NULL"))
+    referrer_type: Mapped[str] = mapped_column(String(16), nullable=False)
+    referrer_id: Mapped[str | None] = mapped_column(String(36))
+    referrer_name: Mapped[str | None] = mapped_column(String(160))
+    referred_by: Mapped[str] = mapped_column(String(36), nullable=False)
+    recipient_type: Mapped[str] = mapped_column(String(16), nullable=False)
+    recipient_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    recipient_name: Mapped[str] = mapped_column(String(160), nullable=False)
+    service_category: Mapped[str] = mapped_column(String(32), nullable=False)
+    note: Mapped[str | None] = mapped_column(String(500))
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="pending")
+    recipient_status: Mapped[str] = mapped_column(String(16), nullable=False, default="pending")
+    appointment_id: Mapped[str | None] = mapped_column(String(36))
+    shared_grant_ids: Mapped[list[str]] = mapped_column(ARRAY(Text), nullable=False, default=list)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+
+class ReferralEvent(Base):
+    """Append-only audit trail of a referral: who did what, in which capacity, and the resulting state."""
+
+    __tablename__ = "referral_events"
+
+    id: Mapped[str] = mapped_column(String(26), primary_key=True)
+    referral_id: Mapped[str] = mapped_column(String(26), ForeignKey("referrals.id", ondelete="CASCADE"), index=True)
+    tenant_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    action: Mapped[str] = mapped_column(String(32), nullable=False)
+    actor_type: Mapped[str] = mapped_column(String(16), nullable=False)
+    actor_id: Mapped[str | None] = mapped_column(String(64))
+    from_status: Mapped[str | None] = mapped_column(String(16))
+    to_status: Mapped[str] = mapped_column(String(16), nullable=False)
+    recipient_status: Mapped[str] = mapped_column(String(16), nullable=False)
+    reason: Mapped[str | None] = mapped_column(String(32))
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class NextAction(Base):

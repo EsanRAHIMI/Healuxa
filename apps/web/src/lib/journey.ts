@@ -3,8 +3,8 @@
  * transformation.openapi.yaml; intake question codes are stored verbatim by assessment-service and
  * are shared with the mobile app, so do not rename them.
  */
-import type { GoalCode, JourneyMilestone } from "@healuxa/api-client";
-import type { Translator } from "@healuxa/i18n";
+import type { GoalCode, JourneyMilestone, Referral } from "@healuxa/api-client";
+import type { Locale, Translator } from "@healuxa/i18n";
 
 export const GOAL_CODES = [
   "skin_health",
@@ -30,8 +30,18 @@ export const INTAKE_QUESTIONS = [
 
 export const INTAKE_NOTES_MAX = 1000;
 
-export const STEP_CODES = ["intake_assessment", "consultation", "care", "follow_up", "progress_review"] as const;
-export const BOOKABLE_STEPS: readonly string[] = ["consultation", "care", "follow_up"];
+export const STEP_CODES = ["intake_assessment", "consultation", "care", "follow_up", "progress_review", "referral"] as const;
+export const BOOKABLE_STEPS: readonly string[] = ["consultation", "care", "follow_up", "referral"];
+export const REFERRAL_CATEGORIES = ["lab", "imaging", "specialist", "treatment", "follow_up"] as const;
+export type ReferralCategoryCode = (typeof REFERRAL_CATEGORIES)[number];
+
+export function isReferralCategory(value: string | null | undefined): value is ReferralCategoryCode {
+  return !!value && (REFERRAL_CATEGORIES as readonly string[]).includes(value);
+}
+
+export function referralCategoryLabel(t: Translator, category: string | null | undefined): string {
+  return isReferralCategory(category) ? t(`referrals.category.${category}`) : t("journey.step.other");
+}
 export const PHASE_CODES = ["understand", "consult", "care", "follow_up"] as const;
 
 export const ULID = /^[0-9A-HJKMNP-TV-Z]{26}$/;
@@ -41,13 +51,28 @@ export function isGoalCode(value: string): value is GoalCode {
 }
 
 /** Localised step name from its code and goal; the API's English title is only a fallback. */
-export function stepLabel(t: Translator, step: Pick<JourneyMilestone, "code" | "goal" | "title">): string {
+export function stepLabel(t: Translator, step: Pick<JourneyMilestone, "code" | "goal" | "title"> & { service_category?: string | null; party_name?: string | null }): string {
   const code = step.code && (STEP_CODES as readonly string[]).includes(step.code) ? step.code : null;
   if (!code) return step.title ?? t("journey.step.other");
+  if (code === "referral") {
+    return t("journey.step.referral", { category: referralCategoryLabel(t, step.service_category), name: step.party_name ?? "" });
+  }
   const goal = step.goal && isGoalCode(step.goal) ? t(`journey.goal.${step.goal}`) : "";
   return t(`journey.step.${code}`, { goal });
 }
 
 export function phaseLabel(t: Translator, phase: { code?: string | null; name: string }): string {
   return phase.code && (PHASE_CODES as readonly string[]).includes(phase.code) ? t(`journey.phase.${phase.code}`) : phase.name;
+}
+
+/**
+ * Where the customer books a referred step: the receiving practice's services, linked to the step.
+ * Only once they accepted it and the step is not waiting for another one.
+ */
+export function referralBookHref(locale: Locale, referral: Pick<Referral, "status" | "recipient" | "step">): string | null {
+  const step = referral.step;
+  if (!step || step.status !== "pending" || referral.status !== "accepted" || !referral.recipient.id) return null;
+  if (referral.recipient.type !== "provider" && referral.recipient.type !== "facility") return null;
+  const by = referral.recipient.type === "provider" ? "provider_id" : "facility_id";
+  return `/${locale}/services?${by}=${encodeURIComponent(referral.recipient.id)}&milestone=${step.milestone_id}`;
 }

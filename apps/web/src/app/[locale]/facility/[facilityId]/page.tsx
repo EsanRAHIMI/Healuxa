@@ -22,7 +22,7 @@ export default async function FacilityOverview({ params, searchParams }: { param
       {facility.verification_status !== "verified" ? <p className="mb-6 text-text-muted" role="note">{t("fp.pendingVerification")}</p> : null}
       {facility.verification_status === "verified" ? (
         <div className="mb-8">
-          <PracticeDashboard scope={{ facility_id: facility.id }} locale={locale} calendarHref={`/${locale}/facility/${facility.id}/bookings`} />
+          <PracticeDashboard scope={{ facility_id: facility.id }} locale={locale} calendarHref={`/${locale}/facility/${facility.id}/bookings`} referralsHref={`/${locale}/facility/${facility.id}/referrals`} />
         </div>
       ) : null}
       <div className="grid gap-6 lg:grid-cols-[1fr_2fr]">

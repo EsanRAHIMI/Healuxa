@@ -125,6 +125,86 @@ async def _facility_staff(db: AsyncSession, tenant: str, p: dict[str, Any]) -> l
     return []
 
 
+# Facility roles that act on referrals (transformation-engine's referral_facility_roles): billing staff
+# are not told about referrals they cannot open.
+REFERRAL_FACILITY_ROLES = ("facility_admin", "scheduler")
+
+
+async def _org_users(db: AsyncSession, tenant: str, org_type: str | None, org_id: str | None) -> list[str]:
+    """Current members of a practice who act on referrals (links follow catalog membership events, so
+    a removed member stops receiving its notifications)."""
+    if org_type == "provider" and org_id:
+        return await _linked_users(db, tenant, "provider", org_id)
+    if org_type == "facility" and org_id:
+        rows = await db.scalars(
+            select(RecipientLink.user_id).where(
+                RecipientLink.tenant_id == tenant,
+                RecipientLink.entity_type == "facility",
+                RecipientLink.entity_id == org_id,
+                RecipientLink.role.in_(REFERRAL_FACILITY_ROLES),
+            )
+        )
+        return list(rows)
+    return []
+
+
+async def _referrer_users(db: AsyncSession, tenant: str, p: dict[str, Any]) -> list[str]:
+    if p.get("referrer_type") == "concierge":
+        return [p["referred_by"]] if p.get("referred_by") else []
+    return await _org_users(db, tenant, p.get("referrer_type"), p.get("referrer_id"))
+
+
+async def _referral_created(db: AsyncSession, tenant: str, p: dict[str, Any]) -> list[Planned]:
+    referral_id, customer, category = _require(p, "referral_id", "user_id", "service_category")
+    params = {"category": category}
+    plans = [Planned(customer, "journey.referral_new", params, "referral", referral_id)]
+    for user in await _org_users(db, tenant, p.get("recipient_type"), p.get("recipient_id")):
+        plans.append(Planned(user, "journey.referral_received", params, "referral", referral_id))
+    return plans
+
+
+# Who hears about each referral change: the parties other than the one who acted.
+_REFERRAL_AUDIENCE: dict[str, tuple[str, ...]] = {
+    "customer_accepted": ("referrer", "recipient"),
+    "customer_declined": ("referrer", "recipient"),
+    "recipient_accepted": ("customer", "referrer"),
+    "recipient_declined": ("customer", "referrer"),
+    "cancelled": ("customer", "recipient"),
+    "booked": ("referrer", "recipient"),
+    "booking_released": ("referrer", "recipient"),
+    "completed": ("customer", "referrer"),
+    "records_shared": ("recipient",),
+}
+
+
+async def _referral_changed(db: AsyncSession, tenant: str, p: dict[str, Any]) -> list[Planned]:
+    referral_id, customer, category, action = _require(p, "referral_id", "user_id", "service_category", "action")
+    audience = _REFERRAL_AUDIENCE.get(action)
+    if audience is None:
+        raise PoisonEvent(f"unknown referral action {action!r}")
+    plans: list[Planned] = []
+    for party in audience:
+        if party == "customer":
+            users = [customer]
+        elif party == "referrer":
+            users = await _referrer_users(db, tenant, p)
+        else:
+            users = await _org_users(db, tenant, p.get("recipient_type"), p.get("recipient_id"))
+        for user in users:
+            if action == "records_shared":
+                plans.append(Planned(user, "journey.referral_records_shared", {"category": category}, "referral", referral_id))
+            else:
+                plans.append(Planned(user, "journey.referral_updated", {"category": category, "update": action}, "referral", referral_id))
+    return plans
+
+
+async def _step_unlocked(db: AsyncSession, tenant: str, p: dict[str, Any]) -> list[Planned]:
+    customer, milestone_id = _require(p, "user_id", "milestone_id")
+    if p.get("referral_id"):
+        return [Planned(customer, "journey.step_unlocked", {}, "referral", p["referral_id"])]
+    return [Planned(customer, "journey.step_unlocked", {}, "milestone", milestone_id)]
+
+
 def _appointment(template: str) -> Callable[[AsyncSession, str, dict[str, Any]], Awaitable[list[Planned]]]:
     async def plan(db: AsyncSession, tenant: str, p: dict[str, Any]) -> list[Planned]:
         appointment_id, user_id, scheduled_at = _require(p, "appointment_id", "user_id", "scheduled_at")
@@ -150,6 +230,9 @@ PLANNERS: dict[str, Callable[[AsyncSession, str, dict[str, Any]], Awaitable[list
     "catalog.provider_status_changed": _provider_status,
     "catalog.affiliation_changed": _affiliation,
     "catalog.facility_staff_changed": _facility_staff,
+    "journey.referral_created": _referral_created,
+    "journey.referral_status_changed": _referral_changed,
+    "journey.milestone_unlocked": _step_unlocked,
     "appointment.requested": _appointment("appointment.requested"),
     "appointment.created": _appointment("appointment.created"),
     "appointment.accepted": _appointment("appointment.accepted"),

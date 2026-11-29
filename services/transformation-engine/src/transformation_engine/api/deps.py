@@ -126,7 +126,7 @@ def require_journey_permission(permission: str):
 def principal_headers(
     user_id: str,
     *,
-    permissions: str = "journeys:create,journeys:read,journeys:write",
+    permissions: str = "journeys:create,journeys:read,journeys:write,referrals:read,referrals:write",
     tenant_id: str | None = None,
 ) -> dict[str, str]:
     return {

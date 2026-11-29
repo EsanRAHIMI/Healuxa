@@ -81,7 +81,7 @@ export default async function ProviderHome({ params }: { params: Promise<{ local
       )}
       {provider.status === "active" ? (
         <div className="mb-8">
-          <PracticeDashboard scope={{ provider_id: provider.id }} locale={locale} calendarHref={`/${locale}/provider/bookings`} />
+          <PracticeDashboard scope={{ provider_id: provider.id }} locale={locale} calendarHref={`/${locale}/provider/bookings`} referralsHref={`/${locale}/provider/referrals`} />
         </div>
       ) : null}
       <div className="grid gap-6 md:grid-cols-2">

@@ -26,11 +26,15 @@ export default async function ServicesPage({ params, searchParams }: Props) {
   const sp = await searchParams;
   const category = qp(sp, "category", 80);
   const cursor = qp(sp, "cursor", 512);
+  // A referral books with one named practice: narrow the list to it.
+  const asId = (v: string | undefined) => (v && /^[A-Za-z0-9-]{10,36}$/.test(v) ? v : undefined);
+  const providerId = asId(qp(sp, "provider_id", 36));
+  const facilityId = asId(qp(sp, "facility_id", 36));
   // Arriving from a journey step: bookings made from this list are linked to that step.
   const step = await findOpenStep(qp(sp, "milestone", 26));
   const bookQuery = step ? `milestone=${step.id}` : undefined;
   const result = await settle(async () => {
-    const page = await listPublicServices({ category, cursor });
+    const page = await listPublicServices({ category, cursor, provider_id: providerId, facility_id: facilityId });
     return { page, ctx: await offeringContext(page.data) };
   });
   const base = `/${locale}/services`;
@@ -79,7 +83,7 @@ export default async function ServicesPage({ params, searchParams }: Props) {
             </ul>
             <CursorPager
               basePath={base}
-              params={{ category, milestone: step?.id ?? undefined }}
+              params={{ category, provider_id: providerId, facility_id: facilityId, milestone: step?.id ?? undefined }}
               nextCursor={result.value.page.page.next_cursor}
               isFirst={!cursor}
               nextLabel={t("common.next")}
