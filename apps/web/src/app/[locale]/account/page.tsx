@@ -92,8 +92,8 @@ export default async function AccountPage({ params }: { params: Promise<{ locale
 
       <section
         aria-labelledby="next-title"
-        className="rounded-2xl bg-primary p-6 text-on-primary md:p-8"
-        style={{ ["--rail-bg" as string]: "var(--hx-color-primary)" }}
+        className="hx-botanical hx-scope rounded-2xl p-6 md:p-8"
+        style={{ ["--rail-bg" as string]: "var(--hx-brand-deep-botanical)" }}
         data-testid="dash-next"
       >
         {view ? (
@@ -114,7 +114,7 @@ export default async function AccountPage({ params }: { params: Promise<{ locale
                     {t("dash.continue")}
                   </Link>
                 ) : null}
-                <Link href={`/${locale}/journey`} className="inline-flex min-h-11 items-center px-1 font-medium text-on-primary underline underline-offset-4">
+                <Link href={`/${locale}/journey`} className="inline-flex min-h-11 items-center px-1 font-medium text-text underline underline-offset-4">
                   {t("dash.viewJourney")}
                 </Link>
               </div>
