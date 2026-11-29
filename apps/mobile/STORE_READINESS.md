@@ -48,6 +48,7 @@ hosted CI runtime do not enforce this, which is why every earlier check passed.
 | ⛔ | **Push delivery**: notification-service has no APNs/FCM driver yet (`push_driver=log` only records the attempt). Needed: APNs key (.p8) + FCM service account, and a driver in notification-service | backend + owner |
 | ✅ | Deep links: locale-prefixed web URLs, campaign `utm_*` links and booking e-mails (`/account/bookings/<id>`) map to app screens; unknown → Home | `src/linking/resolve.ts`, tests |
 | ✅ | Secure token storage (Keychain/Keystore, this device only), biometric unlock, keyboard-aware forms, safe areas, haptics on confirmations, offline strip + refetch on reconnect, RTL for ar/fa | |
+| ✅ | **RTL fix:** choosing Arabic/Persian in the app never flipped the iOS layout — expo-localization reset `forceRTL` to the device locale on every launch. `plugins/withInAppLayoutDirection` removes its Info.plist keys; guarded by the launch guard and `releaseConfig.test.ts`. Byte sizes are isolated LTR inside RTL text | found on the simulator |
 | 🟡 | Arabic/Persian strings for records come from the web catalogue; new mobile-only strings are drafts | native-speaker review |
 
 ## 3. Store compliance
@@ -70,6 +71,15 @@ hosted CI runtime do not enforce this, which is why every earlier check passed.
 | ⛔ | Version/build bump and submission | owner approval only |
 
 ## 4. Local verification
+
+Release build of this branch on the iOS 26.5 simulator against the local stack (real services,
+fake AI model), all checked by hand: sign-in, dashboard with the real booking and request, records
+list → share with the clinic (201) → stop sharing (200) → access history showing both, assistant
+hand-off card and a grounded reply with the real appointment over SSE (one POST per turn, so no
+JSON fallback), deep links `healuxa://en/account/records` and a campaign URL, Arabic layout.
+Screenshots are in `e2e/.evidence/` (git-ignored, attached to the PR description as a list).
+CI on this branch: `android-release` (bundleRelease AAB), `ios-simulator`, `iOS Release launch`
+(with the guard) and the mobile lint/typecheck/Jest job.
 
 `scripts/local-stack.sh` starts identity, provider, appointment, concierge, notification, profile,
 transformation and ai-orchestrator (fake model) natively; `e2e/seed.mjs` seeds providers;
