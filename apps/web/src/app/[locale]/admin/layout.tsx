@@ -29,7 +29,7 @@ export default async function AdminLayout({ children, params }: { children: Reac
   ];
   return (
     <div className="hx-container py-10">
-      <p className="mb-2 text-sm font-medium tracking-wide text-accent uppercase">{t("admin.title")}</p>
+      <p className="hx-kicker mb-2">{t("admin.title")}</p>
       <PortalNav label={t("admin.navLabel")} items={items} />
       {children}
     </div>

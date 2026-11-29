@@ -318,7 +318,7 @@ export function AssistantChat({
             className="min-h-12 flex-1 resize-y rounded-md border border-border-strong bg-surface px-3 py-2 text-base text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-60"
             data-testid="assistant-input"
           />
-          <Button type="submit" disabled={disabled || busy || !draft.trim()} data-testid="assistant-send">
+          <Button type="submit" variant="ai" disabled={disabled || busy || !draft.trim()} data-testid="assistant-send">
             {busy ? labels.sending : labels.send}
           </Button>
         </div>

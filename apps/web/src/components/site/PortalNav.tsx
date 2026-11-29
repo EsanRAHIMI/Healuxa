@@ -17,8 +17,8 @@ export function PortalNav({ label, items }: { label: string; items: { href: stri
                 href={item.href}
                 aria-current={current ? "page" : undefined}
                 className={
-                  "inline-flex min-h-11 items-center border-b-2 px-3 text-sm no-underline " +
-                  (current ? "border-primary font-semibold text-text" : "border-transparent text-text-muted hover:text-text")
+                  "inline-flex min-h-11 items-center border-b-2 px-3 text-sm no-underline hover:no-underline " +
+                  (current ? "border-[var(--hx-nav-active-indicator)] font-semibold text-text" : "border-transparent text-text-muted hover:border-border hover:text-text")
                 }
               >
                 {item.label}

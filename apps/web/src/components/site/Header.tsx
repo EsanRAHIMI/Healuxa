@@ -9,38 +9,17 @@ import { getSession, hasPermission } from "@/lib/auth/session";
 import { getT } from "@/lib/i18n";
 
 import { LanguageSwitcher } from "./LanguageSwitcher";
+import { BrandMark } from "./BrandMark";
 import { BottomNav, MainNav, type NavItem } from "./NavLinks";
 
 export function Wordmark({ locale }: { locale: Locale }) {
   const t = getT(locale);
   return (
-    <Link
-      href={`/${locale}`}
-      className="inline-flex items-baseline gap-2 text-text no-underline"
-      aria-label={t("nav.homeLabel")}
-    >
-      <svg
-        viewBox="0 0 24 24"
-        className="size-6 self-center text-primary"
-        aria-hidden="true"
-      >
-        <path
-          fill="currentColor"
-          d="M12 2.5c.6 0 1 .4 1 1v7.5h7.5c.6 0 1 .4 1 1s-.4 1-1 1H13v7.5c0 .6-.4 1-1 1s-1-.4-1-1V13H3.5c-.6 0-1-.4-1-1s.4-1 1-1H11V3.5c0-.6.4-1 1-1Z"
-          opacity=".25"
-        />
-        <circle
-          cx="12"
-          cy="12"
-          r="4.25"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.75"
-        />
-      </svg>
-      <span className="font-serif text-xl font-medium tracking-tight">
-        {t("common.appName")}
+    <Link href={`/${locale}`} className="group inline-flex items-center gap-2.5 text-text no-underline hover:no-underline" aria-label={t("nav.homeLabel")}>
+      <span className="relative flex size-9 items-center justify-center rounded-full bg-[image:var(--hx-gradient-aura)] ring-1 ring-border transition-shadow duration-[var(--hx-duration-base)] group-hover:shadow-md">
+        <BrandMark className="size-6 text-text" />
       </span>
+      <span className="font-serif text-2xl leading-none font-medium tracking-tight">{t("common.appName")}</span>
     </Link>
   );
 }
@@ -79,7 +58,7 @@ export async function Header({ locale }: { locale: Locale }) {
       ];
   return (
     <>
-      <header className="sticky top-0 z-30 border-b border-border bg-surface/95 backdrop-blur">
+      <header className="hx-glass sticky top-0 z-30 border-b">
         <div className="hx-container flex flex-wrap items-center justify-between gap-x-6 gap-y-2 py-3">
           <Wordmark locale={locale} />
           <div className="flex flex-wrap items-center gap-2">
@@ -148,8 +127,8 @@ export async function Header({ locale }: { locale: Locale }) {
         <div
           className={
             session
-              ? "hidden border-t border-border md:block"
-              : "border-t border-border"
+              ? "hidden border-t border-[var(--hx-color-glass-border)] md:block"
+              : "border-t border-[var(--hx-color-glass-border)]"
           }
         >
           <MainNav items={nav} label={t("a11y.mainNav")} />

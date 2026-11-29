@@ -20,6 +20,7 @@
     "@expo/log-box": "57.0.4",
     "@expo/metro-runtime": "57.0.19",
     "@expo/vector-icons": "15.1.1",
+    "@healuxa/design-tokens": "0.1.0",
     "expo": "57.0.28",
     "expo-application": "57.0.3",
     "expo-build-properties": "57.0.22",
@@ -72,7 +73,7 @@
       "^@/(.*)$": "<rootDir>/src/$1"
     },
     "transformIgnorePatterns": [
-      "node_modules/(?!((jest-)?react-native|@react-native(-community)?)|expo(nent)?|@expo(nent)?/.*|@expo-google-fonts/.*|react-navigation|@react-navigation/.*|@sentry/react-native|native-base|react-native-svg|test-renderer)"
+      "node_modules/(?!(@healuxa/.*|(jest-)?react-native|@react-native(-community)?)|expo(nent)?|@expo(nent)?/.*|@expo-google-fonts/.*|react-navigation|@react-navigation/.*|@sentry/react-native|native-base|react-native-svg|test-renderer)"
     ]
   }
 }
