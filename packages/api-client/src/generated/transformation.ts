@@ -157,6 +157,141 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/referrals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List referrals visible to the caller */
+        get: operations["listReferrals"];
+        put?: never;
+        /**
+         * Refer the customer from a journey step to another provider or facility (emits journey.referral_created)
+         * @description Allowed for staff of the practice that delivered the source step (its booking named that provider or facility; facility roles facility_admin and scheduler) and for holders of concierge:coordinate. Adds a referred step to the journey; with `depends_on_milestone_id` the step stays `blocked` until that step completes.
+         */
+        post: operations["createReferral"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/referrals/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Needs-action counts for a practice dashboard */
+        get: operations["getReferralSummary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/referrals/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get a referral with its audit trail */
+        get: operations["getReferral"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/referrals/{id}/customer-decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The customer accepts or declines a referral
+         * @description The journey's customer only. Declining cancels the referred step.
+         */
+        post: operations["decideReferralAsCustomer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/referrals/{id}/recipient-decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The receiving practice accepts or declines a referral
+         * @description Staff of the receiving provider or facility only; answered once. Declining rejects the referral and cancels its step.
+         */
+        post: operations["decideReferralAsRecipient"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/referrals/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The referring practice or a coordinator withdraws a referral
+         * @description Not allowed once booked (cancel the appointment instead).
+         */
+        post: operations["cancelReferral"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/referrals/{id}/shares": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Link a records grant the customer made for this referral
+         * @description The customer only, after accepting. The grant itself is created, enforced and revoked in profile-service (createRecordGrant / revokeRecordGrant); this records the link for the timeline.
+         */
+        post: operations["linkReferralShare"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -203,10 +338,10 @@ export interface components {
             id?: components["schemas"]["Id"];
             title?: string;
             /** @enum {string} */
-            status?: "pending" | "scheduled" | "in_progress" | "completed" | "blocked";
+            status?: "pending" | "scheduled" | "in_progress" | "completed" | "blocked" | "cancelled";
             /** Format: date-time */
             due_at?: string | null;
-            /** @description intake_assessment | consultation | care | follow_up | progress_review */
+            /** @description intake_assessment | consultation | care | follow_up | progress_review | referral */
             code?: string | null;
             goal?: string | null;
             phase_id?: string | null;
@@ -217,11 +352,28 @@ export interface components {
             scheduled_at?: string | null;
             /** Format: date-time */
             completed_at?: string | null;
+            care_state?: components["schemas"]["CareState"];
+            /** @description Practitioner delivering the step (from its booking or referral). */
+            provider_id?: string | null;
+            /** @description Facility delivering the step (from its booking or referral). */
+            facility_id?: string | null;
+            /** @description Name of the referred provider or facility. */
+            party_name?: string | null;
+            /** @description The step this one waits for; it is `blocked` until that one completes. */
+            depends_on_milestone_id?: string | null;
+            referral_id?: string | null;
+            /** Format: date-time */
+            unlocked_at?: string | null;
         };
+        /**
+         * @description Where a step stands across providers (derived): planned, locked (waiting for another step), referred (referral open, not booked), booked, done, cancelled.
+         * @enum {string}
+         */
+        CareState: "planned" | "locked" | "referred" | "booked" | "done" | "cancelled";
         /** @description Derived from the pending steps of the current phase; the first one has priority high. */
         NextAction: {
             /** @enum {string} */
-            action_type?: "book" | "assess" | "renew" | "upsell" | "adherence" | "follow_up" | "contact";
+            action_type?: "book" | "assess" | "renew" | "upsell" | "adherence" | "follow_up" | "contact" | "review_referral";
             /** @enum {string} */
             priority?: "low" | "medium" | "high" | "urgent";
             /** Format: date-time */
@@ -230,6 +382,109 @@ export interface components {
             milestone_code?: string | null;
             goal?: string | null;
             service_category?: string | null;
+            referral_id?: string | null;
+            party_name?: string | null;
+        };
+        /** @enum {string} */
+        OrgType: "provider" | "facility";
+        /** @enum {string} */
+        ReferralCategory: "lab" | "imaging" | "specialist" | "treatment" | "follow_up";
+        /** @enum {string} */
+        ReferralStatus: "pending" | "accepted" | "declined" | "rejected" | "cancelled" | "booked" | "completed";
+        /** @enum {string} */
+        RecipientStatus: "pending" | "accepted" | "declined";
+        /** @enum {string} */
+        DeclineReason: "no_capacity" | "not_offered" | "customer_preference" | "other";
+        ReferralCreate: {
+            source_milestone_id: components["schemas"]["Id"];
+            recipient_type: components["schemas"]["OrgType"];
+            recipient_id: components["schemas"]["Id"];
+            service_category: components["schemas"]["ReferralCategory"];
+            /** @description Logistics for the customer and the receiving practice. Never sent in notifications or events; hidden from coordinators. */
+            note?: string | null;
+            depends_on_milestone_id?: components["schemas"]["Id"];
+            referrer_type?: components["schemas"]["OrgType"];
+            referrer_id?: components["schemas"]["Id"];
+        };
+        OrgRef: {
+            /** @enum {string} */
+            type: "provider" | "facility" | "concierge";
+            id?: string | null;
+            name?: string | null;
+        };
+        ReferralStep: {
+            milestone_id: string;
+            /** @enum {string} */
+            status: "pending" | "scheduled" | "in_progress" | "completed" | "blocked" | "cancelled";
+            care_state: components["schemas"]["CareState"];
+            /** Format: date-time */
+            scheduled_at?: string | null;
+            /** Format: date-time */
+            completed_at?: string | null;
+            depends_on_milestone_id?: string | null;
+        };
+        ReferralHistoryEntry: {
+            /** @enum {string} */
+            action: "created" | "customer_accepted" | "customer_declined" | "recipient_accepted" | "recipient_declined" | "cancelled" | "booked" | "booking_released" | "completed" | "records_shared";
+            /** @enum {string} */
+            actor_type: "customer" | "provider" | "facility" | "concierge" | "system";
+            status: components["schemas"]["ReferralStatus"];
+            recipient_status: components["schemas"]["RecipientStatus"];
+            reason?: string | null;
+            /** Format: date-time */
+            at: string;
+        };
+        Referral: {
+            id: components["schemas"]["Id"];
+            journey_id: string;
+            user_id: string;
+            source_milestone_id?: string | null;
+            referrer: components["schemas"]["OrgRef"];
+            recipient: components["schemas"]["OrgRef"];
+            service_category: components["schemas"]["ReferralCategory"];
+            note?: string | null;
+            status: components["schemas"]["ReferralStatus"];
+            recipient_status: components["schemas"]["RecipientStatus"];
+            appointment_id?: string | null;
+            /** @description Records grants (profile-service) linked by the customer; visible to the customer and the recipient. */
+            shared_grant_ids: string[];
+            step?: components["schemas"]["ReferralStep"] | null;
+            /** @description What the caller may do now. */
+            allowed_actions: ("customer_decision" | "recipient_decision" | "cancel" | "share")[];
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+            /** @description Audit trail (on getReferral only). */
+            history?: components["schemas"]["ReferralHistoryEntry"][] | null;
+        };
+        ReferralList: {
+            data: components["schemas"]["Referral"][];
+            page: components["schemas"]["PageMeta"];
+        };
+        ReferralSummary: {
+            /** @description Incoming referrals the practice has not answered. */
+            incoming_needs_action: number;
+            incoming_open: number;
+            outgoing_awaiting_customer: number;
+            outgoing_open: number;
+            /** @description Follow-up steps not yet booked in active journeys this practice delivered a step of. */
+            follow_ups_due: number;
+        };
+        CustomerDecision: {
+            /** @enum {string} */
+            decision: "accept" | "decline";
+        };
+        RecipientDecision: {
+            /** @enum {string} */
+            decision: "accept" | "decline";
+            reason?: components["schemas"]["DeclineReason"];
+        };
+        ReferralCancel: {
+            reason?: components["schemas"]["DeclineReason"];
+        };
+        ReferralShare: {
+            grant_id: components["schemas"]["Id"];
         };
         /** @description ULID/UUID identifier. */
         Id: string;
@@ -278,6 +533,15 @@ export interface components {
         };
     };
     responses: {
+        /** @description provider-service could not confirm practice membership — the request is refused, never assumed. */
+        DirectoryUnavailable: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
         /** @description Missing or invalid token. */
         Unauthorized: {
             headers: {
@@ -569,6 +833,254 @@ export interface operations {
                     };
                 };
             };
+        };
+    };
+    listReferrals: {
+        parameters: {
+            query?: {
+                /** @description customer — your own; incoming / outgoing — for the practices you act for; all — coordinators only. */
+                view?: "customer" | "incoming" | "outgoing" | "all";
+                state?: "open" | "all";
+                /** @description Limit to one practice you act for. */
+                provider_id?: components["schemas"]["Id"];
+                /** @description Limit to one facility you act for. */
+                facility_id?: components["schemas"]["Id"];
+                journey_id?: components["schemas"]["Id"];
+                /** @description Page size (cursor pagination). */
+                limit?: components["parameters"]["Limit"];
+                /** @description Opaque cursor returned by the previous page. */
+                cursor?: components["parameters"]["Cursor"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReferralList"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            503: components["responses"]["DirectoryUnavailable"];
+        };
+    };
+    createReferral: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Client-generated unique key for safe retries of mutating requests. Same key + same body replays the original response; same key + different body returns 409 idempotency_conflict. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReferralCreate"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Referral"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+            503: components["responses"]["DirectoryUnavailable"];
+        };
+    };
+    getReferralSummary: {
+        parameters: {
+            query?: {
+                provider_id?: components["schemas"]["Id"];
+                facility_id?: components["schemas"]["Id"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReferralSummary"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            503: components["responses"]["DirectoryUnavailable"];
+        };
+    };
+    getReferral: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Referral"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            503: components["responses"]["DirectoryUnavailable"];
+        };
+    };
+    decideReferralAsCustomer: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Client-generated unique key for safe retries of mutating requests. Same key + same body replays the original response; same key + different body returns 409 idempotency_conflict. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CustomerDecision"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Referral"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    decideReferralAsRecipient: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Client-generated unique key for safe retries of mutating requests. Same key + same body replays the original response; same key + different body returns 409 idempotency_conflict. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecipientDecision"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Referral"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    cancelReferral: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Client-generated unique key for safe retries of mutating requests. Same key + same body replays the original response; same key + different body returns 409 idempotency_conflict. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReferralCancel"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Referral"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    linkReferralShare: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Client-generated unique key for safe retries of mutating requests. Same key + same body replays the original response; same key + different body returns 409 idempotency_conflict. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReferralShare"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Referral"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
         };
     };
 }

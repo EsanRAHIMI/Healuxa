@@ -62,3 +62,28 @@ test("milestone payload rejects unknown fields (additionalProperties: false)", a
   });
   assert.equal(ok, false);
 });
+
+test("referral events validate against their payload schemas and reject free text", async () => {
+  const ajv = await loadAjv();
+  const created = ajv.getSchema("journey.schema.json#/$defs/JourneyReferralCreated");
+  const base = {
+    referral_id: "01J9ZREF0000000000000001",
+    journey_id: "01J9ZJRNY000000000000001",
+    user_id: "01J9ZCST0000000000000001",
+    referrer_type: "provider",
+    referrer_id: "01J9ZPRV0000000000000001",
+    referred_by: "01J9ZDCT0000000000000002",
+    recipient_type: "facility",
+    recipient_id: "01J9ZFAC0000000000000001",
+    service_category: "lab",
+    status: "pending",
+    recipient_status: "pending",
+  };
+  assert.ok(created({ ...base, created_at: "2026-11-29T10:00:00Z" }), JSON.stringify(created.errors));
+  assert.equal(created({ ...base, created_at: "2026-11-29T10:00:00Z", note: "fasting" }), false, "notes never travel in events");
+  const changed = ajv.getSchema("journey.schema.json#/$defs/JourneyReferralStatusChanged");
+  assert.ok(changed({ ...base, status: "accepted", action: "customer_accepted", actor_type: "customer", changed_at: "2026-11-29T10:05:00Z" }), JSON.stringify(changed.errors));
+  assert.equal(changed({ ...base, action: "approved", actor_type: "customer", changed_at: "2026-11-29T10:05:00Z" }), false);
+  const unlocked = ajv.getSchema("journey.schema.json#/$defs/JourneyMilestoneUnlocked");
+  assert.ok(unlocked({ journey_id: base.journey_id, user_id: base.user_id, milestone_id: "01J9ZM1E0000000000000002", depends_on_milestone_id: "01J9ZM1E0000000000000001", unlocked_at: "2026-11-29T11:00:00Z" }));
+});
