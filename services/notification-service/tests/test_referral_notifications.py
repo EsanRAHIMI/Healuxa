@@ -22,8 +22,8 @@ async def _process(env: dict) -> str:
         return await process_event(env, db=db)
 
 
-async def _staff(facility_id: str, user_id: str, change: str = "added") -> None:
-    await _process(envelope("catalog.facility_staff_changed", {"facility_id": facility_id, "user_id": user_id, "change": change, "role": "scheduler"}))
+async def _staff(facility_id: str, user_id: str, change: str = "added", role: str = "scheduler") -> None:
+    await _process(envelope("catalog.facility_staff_changed", {"facility_id": facility_id, "user_id": user_id, "change": change, "role": role}))
 
 
 async def _owner(provider_id: str, user_id: str) -> None:
@@ -50,8 +50,10 @@ def _referral(customer: str, provider_id: str, lab_id: str, **extra) -> dict:
 
 async def test_referral_created_notifies_customer_and_receiving_staff(client: AsyncClient) -> None:
     customer, doctor, lab_staff, provider_id, lab_id = new_id(), new_id(), new_id(), new_id(), new_id()
+    billing = new_id()
     await _owner(provider_id, doctor)
     await _staff(lab_id, lab_staff)
+    await _staff(lab_id, billing, role="billing")
     payload = {**_referral(customer, provider_id, lab_id), "created_at": datetime.now(UTC).isoformat()}
     assert await _process(envelope("journey.referral_created", payload)) == "notified"
     [to_customer] = await notifications_of(customer)
@@ -59,6 +61,7 @@ async def test_referral_created_notifies_customer_and_receiving_staff(client: As
     assert to_customer.template_key == "journey.referral_new" and "Laboratory tests" in to_customer.body
     assert to_lab.template_key == "journey.referral_received" and to_lab.entity_type == "referral"
     assert await notifications_of(doctor) == []  # the referrer acted
+    assert await notifications_of(billing) == []  # billing staff do not act on referrals
 
 
 async def test_status_changes_reach_the_other_parties_only(client: AsyncClient) -> None:

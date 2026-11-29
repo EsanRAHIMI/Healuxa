@@ -29,6 +29,9 @@ APPOINTMENT_PRODUCER = "appointment-service"
 SCHEDULING_EVENTS = frozenset(
     {"appointment.requested", "appointment.created", "appointment.accepted", "appointment.rescheduled"}
 )
+# Events where the practice itself confirmed (or made) the booking: only these make it a party of the
+# step. A customer's unanswered request names a provider but does not involve it.
+PRACTICE_CONFIRMED_EVENTS = frozenset({"appointment.created", "appointment.accepted", "appointment.rescheduled"})
 RELEASING_EVENTS = frozenset(
     {"appointment.cancelled", "appointment.declined", "appointment.expired", "appointment.no_show"}
 )
@@ -128,7 +131,11 @@ class AppointmentEventHandler:
             milestone.status = "scheduled"
             milestone.appointment_id = appointment_id
             milestone.scheduled_at = _parse_ts(payload.get("scheduled_at"))
-            self._record_party(milestone, payload)
+            confirmed = event_type in PRACTICE_CONFIRMED_EVENTS and (
+                event_type != "appointment.rescheduled" or payload.get("status") == "confirmed"
+            )
+            if confirmed:
+                self._record_party(milestone, payload)
             await sync_referral(db, milestone, rules.BOOKED_ACTION, now=now, actor=actor)
             return OUTCOME_ACKED, None
 
@@ -141,6 +148,10 @@ class AppointmentEventHandler:
             milestone.status = "pending"
             milestone.appointment_id = None
             milestone.scheduled_at = None
+            if not milestone.referral_id:
+                # The practice no longer delivers this step (a referred step keeps its recipient).
+                milestone.provider_id = None
+                milestone.facility_id = None
             await sync_referral(db, milestone, rules.BOOKING_RELEASED, now=now, actor=actor)
             return OUTCOME_ACKED, None
 

@@ -22,6 +22,8 @@ tags:
   - name: records
   - name: record-grants
   - name: shared-records
+  - name: internal
+    description: Service-to-service reads (service token); never record contents.
 paths:
   /profiles/{userId}:
     get:
@@ -265,6 +267,37 @@ paths:
                 properties:
                   data: { type: array, items: { $ref: "#/components/schemas/RecordAccessLogEntry" } }
                   page: { $ref: "./_shared/components.yaml#/components/schemas/PageMeta" }
+  /internal/record-grants/{grant_id}:
+    get:
+      operationId: getRecordGrantFacts
+      summary: Who owns a records grant, whom it names and whether it is active (service-to-service)
+      description: >
+        Consumed by transformation-engine before it links a grant to a referral. Returns facts only,
+        never record titles or contents. Mesh-internal; requires a service token (`service` permission).
+      tags: [internal]
+      security:
+        - serviceAuth: [service]
+      parameters:
+        - { name: grant_id, in: path, required: true, schema: { $ref: "./_shared/components.yaml#/components/schemas/Id" } }
+        - { name: tenant_id, in: query, required: true, schema: { type: string, minLength: 2, maxLength: 64 } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [id, user_id, grantee_type, grantee_id, status, record_count]
+                properties:
+                  id: { $ref: "./_shared/components.yaml#/components/schemas/Id" }
+                  user_id: { $ref: "./_shared/components.yaml#/components/schemas/Id" }
+                  grantee_type: { $ref: "#/components/schemas/GranteeType" }
+                  grantee_id: { $ref: "./_shared/components.yaml#/components/schemas/Id" }
+                  status: { $ref: "#/components/schemas/GrantStatus" }
+                  record_count: { type: integer, minimum: 0 }
+        "403": { $ref: "./_shared/components.yaml#/components/responses/Forbidden" }
+        "404": { $ref: "./_shared/components.yaml#/components/responses/NotFound" }
   /shared-records:
     get:
       operationId: listSharedRecords

@@ -125,12 +125,27 @@ async def _facility_staff(db: AsyncSession, tenant: str, p: dict[str, Any]) -> l
     return []
 
 
+# Facility roles that act on referrals (transformation-engine's referral_facility_roles): billing staff
+# are not told about referrals they cannot open.
+REFERRAL_FACILITY_ROLES = ("facility_admin", "scheduler")
+
+
 async def _org_users(db: AsyncSession, tenant: str, org_type: str | None, org_id: str | None) -> list[str]:
-    """Current members of a practice (links follow catalog membership events, so a removed member
-    stops receiving its notifications)."""
-    if org_type not in ("provider", "facility") or not org_id:
-        return []
-    return await _linked_users(db, tenant, org_type, org_id)
+    """Current members of a practice who act on referrals (links follow catalog membership events, so
+    a removed member stops receiving its notifications)."""
+    if org_type == "provider" and org_id:
+        return await _linked_users(db, tenant, "provider", org_id)
+    if org_type == "facility" and org_id:
+        rows = await db.scalars(
+            select(RecipientLink.user_id).where(
+                RecipientLink.tenant_id == tenant,
+                RecipientLink.entity_type == "facility",
+                RecipientLink.entity_id == org_id,
+                RecipientLink.role.in_(REFERRAL_FACILITY_ROLES),
+            )
+        )
+        return list(rows)
+    return []
 
 
 async def _referrer_users(db: AsyncSession, tenant: str, p: dict[str, Any]) -> list[str]:

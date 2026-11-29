@@ -16,6 +16,8 @@ class Settings(ServiceSettings):
     identity_service_token_url: str = "http://localhost:8001/v1/auth/service-token"
     provider_service_url: str = "http://localhost:8005"
     provider_timeout_seconds: float = 3.0
+    # Records grants are verified with profile-service before they are linked to a referral.
+    profile_service_url: str = "http://localhost:8002"
     # Facility staff roles that act for their facility on referrals (same default as shared records).
     referral_facility_roles: str = "facility_admin,scheduler"
     # TechSpec §25.2 placeholders — not used in scaffold

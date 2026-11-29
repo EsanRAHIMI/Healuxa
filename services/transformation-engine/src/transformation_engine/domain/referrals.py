@@ -26,6 +26,7 @@ from healuxa_py_common.errors import ApiError
 from healuxa_py_common.events.envelope import EventActor
 from healuxa_py_common.middleware.auth import Principal
 from sqlalchemy import and_, func, or_, select, tuple_
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from ulid import ULID
 
@@ -34,6 +35,7 @@ from transformation_engine.clients.organisations import (
     Organisation,
     OrganisationDirectory,
 )
+from transformation_engine.clients.records import GrantDirectory, RecordsUnavailable
 from transformation_engine.config import settings
 from transformation_engine.domain import progress
 from transformation_engine.domain import referral_rules as rules
@@ -361,8 +363,9 @@ def _decode_cursor(cursor: str) -> tuple[datetime, str]:
 
 
 class ReferralService:
-    def __init__(self, directory: OrganisationDirectory) -> None:
+    def __init__(self, directory: OrganisationDirectory, grants: GrantDirectory | None = None) -> None:
         self._directory = directory
+        self._grants = grants
 
     # ── helpers ──────────────────────────────────────────────────────────────────────────────────
 
@@ -376,12 +379,21 @@ class ReferralService:
         return await self._access(principal)
 
     async def _get_visible(self, db: AsyncSession, principal: Principal, referral_id: str, *, lock: bool = False) -> tuple[Referral, Access]:
-        referral = await db.get(Referral, referral_id, with_for_update=lock) if len(referral_id) == 26 else None
+        """The referral if the caller is a party (else 404). With ``lock``, membership is resolved first
+        (no row lock is held during the provider-service call), then the step and the referral are
+        locked in that order, the same order the appointment-event projection uses."""
+        referral = await db.get(Referral, referral_id) if len(referral_id) == 26 else None
         if referral is None or referral.tenant_id != principal.tenant_id:
             raise not_found()
         access = await self._access_for(principal, referral)
         if not access.can_view(referral):
             raise not_found()
+        if lock:
+            if referral.milestone_id:
+                await db.get(Milestone, referral.milestone_id, with_for_update=True, populate_existing=True)
+            referral = await db.get(Referral, referral_id, with_for_update=True, populate_existing=True)
+            if referral is None:
+                raise not_found()
         return referral, access
 
     async def _organisation(self, principal: Principal, org_type: str, org_id: str) -> Organisation | None:
@@ -398,12 +410,20 @@ class ReferralService:
         return scoped, request_hash, await read_idempotent_response(db, scoped, request_hash=request_hash)
 
     async def _finish(self, db: AsyncSession, scoped: str | None, request_hash: str, status_code: int, out: ReferralOut) -> ReferralOut:
-        if scoped:
+        if not scoped:
+            await db.commit()
+            return out
+        try:
             await store_idempotent_response(
                 db, scoped, request_hash=request_hash, status_code=status_code, response_body=out.model_dump(mode="json")
             )
-        else:
-            await db.commit()
+        except IntegrityError:
+            # A concurrent request with the same key won: undo ours and answer with its response.
+            await db.rollback()
+            cached = await read_idempotent_response(db, scoped, request_hash=request_hash)
+            if cached is None:
+                raise conflict("A request with this Idempotency-Key is still in progress") from None
+            return ReferralOut(**cached)
         return out
 
     async def _history(self, db: AsyncSession, referral_id: str) -> list[ReferralEvent]:
@@ -416,22 +436,46 @@ class ReferralService:
         return await db.get(Milestone, referral.milestone_id) if referral.milestone_id else None
 
     async def _close_step(self, db: AsyncSession, referral: Referral, *, now: datetime, actor: EventActor) -> None:
-        """A referral that will not happen cancels its step (a phase no longer waits for it)."""
+        """A referral that will not happen cancels its step (a phase no longer waits for it), and the
+        steps waiting for that step with it: they can no longer unlock. Their referrals are withdrawn
+        (audited, notified) so the referring practice can refer again."""
         step = await self._step(db, referral)
         if step is None or step.status in ("completed", "scheduled", "in_progress"):
             return
         step.status = "cancelled"
         step.cancelled_at = now
+        await self._cancel_dependents(db, step, now=now, actor=actor)
         await db.flush()
         journey = await db.get(Journey, referral.journey_id)
         if journey is not None:
             await progress.advance_phases(db, journey, now=now, actor=actor)
+
+    async def _cancel_dependents(self, db: AsyncSession, step: Milestone, *, now: datetime, actor: EventActor, depth: int = 0) -> None:
+        if depth > MAX_OPEN_REFERRALS_PER_JOURNEY:
+            return  # a dependency chain cannot be longer than the journey's referrals
+        waiting = (
+            await db.scalars(
+                select(Milestone)
+                .where(Milestone.depends_on_milestone_id == step.id, Milestone.status.in_(("blocked", "pending")))
+                .with_for_update()
+            )
+        ).all()
+        for dependent in waiting:
+            dependent.status = "cancelled"
+            dependent.cancelled_at = now
+            if dependent.referral_id:
+                other = await db.get(Referral, dependent.referral_id, with_for_update=True)
+                if other is not None and rules.CANCELLED_ACTION in rules.allowed_actions(other.status, other.recipient_status):
+                    await transition(db, other, rules.CANCELLED_ACTION, actor_type="system", actor=actor, now=now)
+            await self._cancel_dependents(db, dependent, now=now, actor=actor, depth=depth + 1)
 
     # ── create ───────────────────────────────────────────────────────────────────────────────────
 
     async def create(self, db: AsyncSession, principal: Principal, body: ReferralCreate, *, idempotency_key: str | None) -> ReferralOut:
         scoped, request_hash, cached = await self._replay(db, principal, "create", idempotency_key, body.model_dump(mode="json"))
         if cached:
+            # A replay never outlives the caller's access: re-check it before answering.
+            await self._get_visible(db, principal, str(cached.get("id", "")))
             return ReferralOut(**cached)
 
         source = await db.get(Milestone, body.source_milestone_id)
@@ -684,6 +728,7 @@ class ReferralService:
     ) -> ReferralOut:
         scoped, request_hash, cached = await self._replay(db, principal, f"{op}:{referral_id}", idempotency_key, body)
         if cached:
+            await self._get_visible(db, principal, referral_id)  # access is re-checked on every replay
             return ReferralOut(**cached)
         referral, access = await self._get_visible(db, principal, referral_id, lock=True)
         try:
@@ -729,8 +774,14 @@ class ReferralService:
         return await self._act(db, principal, referral_id, "cancel", body.model_dump(), idempotency_key, apply)
 
     async def link_share(self, db: AsyncSession, principal: Principal, referral_id: str, body: ReferralShare, *, idempotency_key: str | None) -> ReferralOut:
-        """Record that the customer shared records with the recipient (the grant lives in profile-service,
-        which alone enforces it and its revocation). Only the customer's explicit action calls this."""
+        """Record that the customer shared records with the recipient. The grant lives in profile-service,
+        which alone enforces it and its revocation; it is verified there first (owned by this customer,
+        naming this referral's recipient, active). Only the customer's explicit action calls this."""
+        referral, access = await self._get_visible(db, principal, referral_id)
+        if not access.is_customer(referral):
+            raise forbidden("Only the customer can share records")
+        if body.grant_id not in (referral.shared_grant_ids or []):
+            await self._verify_grant(principal, referral, body.grant_id)
 
         async def apply(referral: Referral, access: Access, now: datetime) -> None:
             if not access.is_customer(referral):
@@ -748,6 +799,23 @@ class ReferralService:
             )
 
         return await self._act(db, principal, referral_id, "share", body.model_dump(), idempotency_key, apply)
+
+    async def _verify_grant(self, principal: Principal, referral: Referral, grant_id: str) -> None:
+        if self._grants is None:
+            raise unavailable()
+        try:
+            facts = await self._grants.grant(principal.tenant_id, grant_id)
+        except RecordsUnavailable as exc:
+            raise ApiError(
+                status=503, code="service_unavailable", title="Service unavailable", detail="The records service is unavailable; try again shortly"
+            ) from exc
+        if (
+            facts is None
+            or facts.user_id != referral.user_id
+            or (facts.grantee_type, facts.grantee_id) != (referral.recipient_type, referral.recipient_id)
+            or facts.status != "active"
+        ):
+            raise unprocessable("This grant does not share records with this referral's practice", "grant_id", "grant_mismatch")
 
 
 async def referral_statuses(db: AsyncSession, journey_id: str) -> dict[str, str]:

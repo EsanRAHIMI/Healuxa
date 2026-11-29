@@ -315,3 +315,19 @@ async def test_grant_idempotency_and_appointment_link(client: AsyncClient, direc
     assert shared["data"][0]["appointment_id"] == appt
     dupes = await grant(client, customer(s["owner"]), grantee_type="provider", grantee_id=s["provider_id"], record_ids=[s["record"]["id"]] * 2)
     assert dupes.status_code == 422
+
+
+async def test_internal_grant_facts_are_service_only_and_tenant_scoped(client: AsyncClient, directory) -> None:
+    """transformation-engine checks a grant's owner, grantee and status before linking it to a referral."""
+    from profile_service.api.deps import principal_headers
+
+    s = await _setup(client, directory)
+    created = await ok(await grant(client, customer(s["owner"]), grantee_type="provider", grantee_id=s["provider_id"], record_ids=[s["record"]["id"]]), 201)
+    path = f"/v1/internal/record-grants/{created['id']}"
+    service = principal_headers("healuxa-internal", permissions="service")
+    facts = await ok(await client.get(path, params={"tenant_id": settings.tenant_default}, headers=service))
+    assert facts == {"id": created["id"], "user_id": s["owner"], "grantee_type": "provider", "grantee_id": s["provider_id"], "status": "active", "record_count": 1}
+    assert (await client.get(path, params={"tenant_id": settings.tenant_default}, headers=customer(s["owner"]))).status_code == 403
+    assert (await client.get(path, params={"tenant_id": "healuxa-europe"}, headers=service)).status_code == 404
+    await ok(await client.post(f"/v1/record-grants/{created['id']}/revoke", json={}, headers=customer(s["owner"])))
+    assert (await ok(await client.get(path, params={"tenant_id": settings.tenant_default}, headers=service)))["status"] == "revoked"

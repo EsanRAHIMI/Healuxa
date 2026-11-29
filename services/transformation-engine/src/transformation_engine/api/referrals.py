@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from transformation_engine.api.deps import get_db, require_journey_permission
 from transformation_engine.clients.organisations import OrganisationDirectory, get_directory
+from transformation_engine.clients.records import GrantDirectory, get_grant_directory
 from transformation_engine.domain.idempotency import validate_idempotency_key
 from transformation_engine.domain.referrals import ReferralService
 from transformation_engine.domain.schemas import (
@@ -31,8 +32,11 @@ IdempotencyKey = Annotated[str | None, Header(alias="Idempotency-Key")]
 Id = Annotated[str, Query(min_length=10, max_length=36, pattern=r"^[0-9A-Za-z-]+$")]
 
 
-def get_referral_service(directory: OrganisationDirectory = Depends(get_directory)) -> ReferralService:
-    return ReferralService(directory)
+def get_referral_service(
+    directory: OrganisationDirectory = Depends(get_directory),
+    grants: GrantDirectory = Depends(get_grant_directory),
+) -> ReferralService:
+    return ReferralService(directory, grants)
 
 
 Service = Annotated[ReferralService, Depends(get_referral_service)]

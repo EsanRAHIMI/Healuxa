@@ -209,11 +209,16 @@ def main() -> None:
     # Consent-linked sharing: the customer explicitly shares one record with the imaging centre.
     record = check(c.post(f"{PF}/v1/records", headers={**customer, **key()}, data={"title": "Lab report", "type": "lab_result", "document_date": str(date.today())}, files={"file": ("lab.pdf", PDF, "application/pdf")}), 201)
     check(c.get(f"{PF}/v1/records/{record['id']}/content", headers=imaging["admin"]), 404)
+    # A grant made for another practice cannot be linked to this referral.
+    other = check(c.post(f"{PF}/v1/record-grants", json={"grantee_type": "facility", "grantee_id": lab["facility"]["id"], "record_ids": [record["id"]], "purpose": "consultation", "expires_in_days": 1}, headers={**customer, **key()}), 201)
+    assert check(c.post(f"{TE}/v1/referrals/{img_ref['id']}/shares", json={"grant_id": other["id"]}, headers={**customer, **key()}), 422)["errors"][0]["code"] == "grant_mismatch"
+    check(c.post(f"{PF}/v1/record-grants/{other['id']}/revoke", json={}, headers=customer))
     grant = check(c.post(f"{PF}/v1/record-grants", json={"grantee_type": "facility", "grantee_id": imaging["facility"]["id"], "record_ids": [record["id"]], "purpose": "consultation", "expires_in_days": 7}, headers={**customer, **key()}), 201)
     linked = check(c.post(f"{TE}/v1/referrals/{img_ref['id']}/shares", json={"grant_id": grant["id"]}, headers={**customer, **key()}))
     assert linked["shared_grant_ids"] == [grant["id"]]
     assert check(c.get(f"{TE}/v1/referrals/{img_ref['id']}", headers=imaging["admin"]))["shared_grant_ids"] == [grant["id"]]
     assert check(c.get(f"{PF}/v1/records/{record['id']}/content", headers=imaging["admin"])).content == PDF
+    print("a grant for another practice is refused (422 grant_mismatch)")
     print(f"customer shared 1 record with the imaging centre until {grant['expires_at'][:10]}; the centre can read it")
     check(c.post(f"{PF}/v1/record-grants/{grant['id']}/revoke", json={}, headers=customer))
     check(c.get(f"{PF}/v1/records/{record['id']}/content", headers=imaging["admin"]), 403)

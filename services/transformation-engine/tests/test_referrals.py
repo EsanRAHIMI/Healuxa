@@ -20,6 +20,7 @@ from transformation_engine.clients.organisations import (
     Organisation,
     get_directory,
 )
+from transformation_engine.clients.records import GrantFacts, get_grant_directory
 from transformation_engine.config import settings
 from transformation_engine.consumers.assessment_completed import process_assessment_completed
 from transformation_engine.domain import referral_rules as rules
@@ -126,9 +127,31 @@ class FakeDirectory:
         return self.orgs.get((org_type, org_id))
 
 
+class FakeGrants:
+    def __init__(self) -> None:
+        self.grants: dict[str, GrantFacts] = {}
+
+    def add(self, owner: str, grantee_type: str, grantee_id: str, status: str = "active") -> str:
+        gid = str(ULID())
+        self.grants[gid] = GrantFacts(id=gid, user_id=owner, grantee_type=grantee_type, grantee_id=grantee_id, status=status, record_count=1)
+        return gid
+
+    async def grant(self, tenant_id: str, grant_id: str) -> GrantFacts | None:
+        return self.grants.get(grant_id)
+
+
 @pytest.fixture
-def directory():
+def grants():
+    fake = FakeGrants()
+    app.dependency_overrides[get_grant_directory] = lambda: fake
+    yield fake
+    app.dependency_overrides.pop(get_grant_directory, None)
+
+
+@pytest.fixture
+def directory(grants):
     fake = FakeDirectory()
+    fake.grants = grants
     app.dependency_overrides[get_directory] = lambda: fake
     yield fake
     app.dependency_overrides.pop(get_directory, None)
@@ -415,11 +438,20 @@ async def test_share_link_is_customer_only_and_visible_to_recipient(client: Asyn
         await client.post("/v1/referrals", json={"source_milestone_id": ctx["consult"]["id"], "recipient_type": "facility", "recipient_id": LAB, "service_category": "lab"}, headers=hdr(doctor))
     ).json()
     path = f"/v1/referrals/{referral['id']}"
-    grant = str(ULID())
+    grant = directory.grants.add(ctx["customer"], "facility", LAB)
     # Sharing is offered after acceptance.
     assert (await client.post(f"{path}/shares", json={"grant_id": grant}, headers=hdr(ctx["customer"]))).status_code == 409
     await client.post(f"{path}/customer-decision", json={"decision": "accept"}, headers=hdr(ctx["customer"]))
     assert (await client.post(f"{path}/shares", json={"grant_id": grant}, headers=hdr(doctor))).status_code == 403
+    # A grant for another practice, someone else's grant, an inactive one or an unknown id is refused.
+    for bad in (
+        directory.grants.add(ctx["customer"], "facility", IMAGING),
+        directory.grants.add(str(ULID()), "facility", LAB),
+        directory.grants.add(ctx["customer"], "facility", LAB, status="revoked"),
+        str(ULID()),
+    ):
+        refused = await client.post(f"{path}/shares", json={"grant_id": bad}, headers=hdr(ctx["customer"]))
+        assert refused.status_code == 422 and refused.json()["errors"][0]["code"] == "grant_mismatch"
     shared = await client.post(f"{path}/shares", json={"grant_id": grant}, headers=hdr(ctx["customer"]))
     assert shared.status_code == 200 and shared.json()["shared_grant_ids"] == [grant]
     assert (await client.get(path, headers=hdr(lab_staff))).json()["shared_grant_ids"] == [grant]
@@ -460,3 +492,56 @@ async def test_completion_arriving_before_its_booking_event_still_reads_in_order
     body = (await client.get(f"/v1/referrals/{referral['id']}", headers=hdr(ctx["customer"]))).json()
     assert body["status"] == "completed" and body["appointment_id"] == appt
     assert [h["action"] for h in body["history"]] == ["created", "customer_accepted", "booked", "completed"]
+
+
+async def test_cancelling_a_step_cancels_the_steps_waiting_for_it(client: AsyncClient, directory: FakeDirectory) -> None:
+    ctx = await _consulted_journey(client)
+    doctor = str(ULID())
+    directory.owner(doctor, DOCTOR_PROVIDER)
+    lab = (await client.post("/v1/referrals", json={"source_milestone_id": ctx["consult"]["id"], "recipient_type": "facility", "recipient_id": LAB, "service_category": "lab"}, headers=hdr(doctor))).json()
+    imaging = (
+        await client.post(
+            "/v1/referrals",
+            json={"source_milestone_id": ctx["consult"]["id"], "recipient_type": "facility", "recipient_id": IMAGING, "service_category": "imaging", "depends_on_milestone_id": lab["step"]["milestone_id"]},
+            headers=hdr(doctor),
+        )
+    ).json()
+    await client.post(f"/v1/referrals/{lab['id']}/customer-decision", json={"decision": "decline"}, headers=hdr(ctx["customer"]))
+    after = (await client.get(f"/v1/referrals/{imaging['id']}", headers=hdr(ctx["customer"]))).json()
+    assert after["status"] == "cancelled" and after["step"]["care_state"] == "cancelled"
+    assert [h["actor_type"] for h in after["history"]] == ["provider", "system"]
+    # Nothing is left blocked in the journey: its stage can finish.
+    assert all(m["status"] != "blocked" for m in await _roadmap(client, ctx["journey"]["id"], ctx["headers"]))
+
+
+async def test_an_unanswered_booking_request_does_not_involve_the_practice(client: AsyncClient, directory: FakeDirectory) -> None:
+    customer = str(ULID())
+    headers = principal_headers(customer)
+    journey = (await client.post("/v1/journeys", json={"user_id": customer, "primary_goals": ["skin_health"]}, headers=headers)).json()
+    consult = next(m for m in await _roadmap(client, journey["id"], headers) if m["code"] == "consultation")
+    intruder = str(ULID())
+    directory.owner(intruder, DOCTOR_PROVIDER)
+    appt = str(ULID())
+    await _deliver(_appointment_event("appointment.requested", user_id=customer, milestone_id=consult["id"], appointment_id=appt, provider_id=DOCTOR_PROVIDER))
+    assert (await _step(client, journey["id"], headers, consult["id"]))["provider_id"] is None
+    body = {"source_milestone_id": consult["id"], "recipient_type": "facility", "recipient_id": LAB, "service_category": "lab"}
+    assert (await client.post("/v1/referrals", json=body, headers=hdr(intruder))).status_code == 404
+    # Once the practice confirms, it is part of the journey; a release removes it again.
+    await _deliver(_appointment_event("appointment.accepted", user_id=customer, milestone_id=consult["id"], appointment_id=appt, provider_id=DOCTOR_PROVIDER))
+    assert (await _step(client, journey["id"], headers, consult["id"]))["provider_id"] == DOCTOR_PROVIDER
+    await _deliver(_appointment_event("appointment.cancelled", user_id=customer, milestone_id=consult["id"], appointment_id=appt, provider_id=DOCTOR_PROVIDER))
+    assert (await _step(client, journey["id"], headers, consult["id"]))["provider_id"] is None
+
+
+async def test_an_idempotent_replay_rechecks_access(client: AsyncClient, directory: FakeDirectory) -> None:
+    ctx = await _consulted_journey(client)
+    doctor, lab_staff = str(ULID()), str(ULID())
+    directory.owner(doctor, DOCTOR_PROVIDER)
+    directory.staff(lab_staff, LAB)
+    referral = (await client.post("/v1/referrals", json={"source_milestone_id": ctx["consult"]["id"], "recipient_type": "facility", "recipient_id": LAB, "service_category": "lab", "note": "x"}, headers=hdr(doctor))).json()
+    answer = {"decision": "accept"}
+    first = await client.post(f"/v1/referrals/{referral['id']}/recipient-decision", json=answer, headers=hdr(lab_staff, key="recipient-accept-1"))
+    assert first.status_code == 200
+    directory.remove(lab_staff)
+    replay = await client.post(f"/v1/referrals/{referral['id']}/recipient-decision", json=answer, headers=hdr(lab_staff, key="recipient-accept-1"))
+    assert replay.status_code == 404
