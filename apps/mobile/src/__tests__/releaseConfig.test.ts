@@ -72,6 +72,11 @@ describe('production app config', () => {
     );
   });
 
+  it('lets the in-app language choice control iOS RTL (after expo-localization)', () => {
+    const names = (cfg.plugins as unknown[]).map((x) => (Array.isArray(x) ? x[0] : x));
+    expect(names.indexOf('./plugins/withInAppLayoutDirection')).toBeGreaterThan(names.indexOf('expo-localization'));
+  });
+
   it('opens locale-prefixed web links in the app', () => {
     const data = cfg.android.intentFilters[0].data.map((d: Cfg) => d.pathPrefix);
     expect(data).toEqual(expect.arrayContaining(['/en/book', '/ar/account', '/fa/services']));

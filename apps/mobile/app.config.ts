@@ -240,6 +240,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       },
     ],
     './plugins/withAndroidReleaseSigning',
+    // Must follow expo-localization: keeps the in-app language choice in charge of iOS RTL.
+    './plugins/withInAppLayoutDirection',
   ],
   experiments: { typedRoutes: true },
   extra: {

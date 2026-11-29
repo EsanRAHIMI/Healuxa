@@ -55,6 +55,11 @@ for (const [key, why] of Object.entries(required)) {
 }
 if (info.NSMicrophoneUsageDescription) fail('NSMicrophoneUsageDescription is set but the app never records audio (remove it: App Review asks why).');
 
+// 3b. In-app language choice must control RTL (expo-localization would reset it on every launch).
+if ('ExpoLocalization_supportsRTL' in info || 'ExpoLocalization_forcesRTL' in info) {
+  fail('Info.plist has ExpoLocalization_supportsRTL/forcesRTL: iOS would ignore the in-app Arabic/Persian layout choice (plugins/withInAppLayoutDirection).');
+}
+
 // 4. Privacy manifest with the required-reason API categories.
 const manifest = join(iosDir, appDir, 'PrivacyInfo.xcprivacy');
 if (!existsSync(manifest)) fail('PrivacyInfo.xcprivacy is missing.');

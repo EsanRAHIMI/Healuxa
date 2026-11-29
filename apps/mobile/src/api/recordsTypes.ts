@@ -133,6 +133,7 @@ export function contentTypeOf(mime: string | null | undefined, name: string | nu
   return null;
 }
 
+/** Byte size kept left-to-right inside Arabic/Persian sentences (Unicode LTR isolate, as on the web). */
 export function formatBytes(bytes: number, locale: string): string {
   const units = ['B', 'KB', 'MB', 'GB'];
   let value = bytes;
@@ -141,5 +142,5 @@ export function formatBytes(bytes: number, locale: string): string {
     value /= 1024;
     unit++;
   }
-  return `${new Intl.NumberFormat(locale, { maximumFractionDigits: unit ? 1 : 0 }).format(value)} ${units[unit]}`;
+  return `\u2066${new Intl.NumberFormat(locale, { maximumFractionDigits: unit ? 1 : 0 }).format(value)} ${units[unit]}\u2069`;
 }

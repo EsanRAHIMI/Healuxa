@@ -188,3 +188,10 @@ describe('records client', () => {
     expect(JSON.parse(String(calls[0]!.init?.body))).toMatchObject({ expires_in_days: 30, purpose: 'consultation' });
   });
 });
+
+describe('byte sizes in RTL text', () => {
+  it('isolates the size as left-to-right', () => {
+    const { formatBytes } = jest.requireActual('../api/recordsTypes');
+    expect(formatBytes(1536, 'en')).toBe('⁦1.5 KB⁩');
+  });
+});

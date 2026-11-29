@@ -496,7 +496,7 @@ export const en = {
   'dash.groupCare': 'Care',
   'dash.groupMessages': 'Messages',
   'dash.groupSettings': 'Privacy and security',
-  'records.usage': '{count} documents · {used} of {total}',
+  'records.usage': 'Documents: {count} · {used} of {total} used',
   'records.expiryDays': '{days} days',
   'records.openFailed': 'The document could not be opened. Please try again.',
   'records.upload.camera': 'Take a photo',

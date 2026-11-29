@@ -499,7 +499,7 @@ export const fa: Messages = {
   'dash.groupCare': 'مراقبت',
   'dash.groupMessages': 'پیام‌ها',
   'dash.groupSettings': 'حریم خصوصی و امنیت',
-  'records.usage': '{count} سند · {used} از {total}',
+  'records.usage': 'اسناد: {count} · {used} از {total}',
   'records.expiryDays': '{days} روز',
   'records.openFailed': 'سند باز نشد. لطفاً دوباره تلاش کنید.',
   'records.upload.camera': 'گرفتن عکس',

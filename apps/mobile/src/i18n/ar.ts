@@ -499,7 +499,7 @@ export const ar: Messages = {
   'dash.groupCare': 'الرعاية',
   'dash.groupMessages': 'الرسائل',
   'dash.groupSettings': 'الخصوصية والأمان',
-  'records.usage': '{count} مستندات · {used} من {total}',
+  'records.usage': 'المستندات: {count} · {used} من {total}',
   'records.expiryDays': '{days} يومًا',
   'records.openFailed': 'تعذّر فتح المستند. يُرجى المحاولة مرة أخرى.',
   'records.upload.camera': 'التقاط صورة',
