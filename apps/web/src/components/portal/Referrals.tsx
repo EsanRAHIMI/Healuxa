@@ -177,10 +177,14 @@ async function NewReferralForm({ scope, locale, returnTo, outgoing }: { scope: P
     searchProviders({ limit: 50 }).then((p) => p.data).catch(() => []),
   ]);
   const self = scope.provider_id ? `provider:${scope.provider_id}` : `facility:${scope.facility_id}`;
-  const recipients = [
+  const named = [
     ...facilities.map((f) => ({ value: `facility:${f.id}`, label: f.name })),
     ...providers.map((p) => ({ value: `provider:${p.id}`, label: p.display_name })),
   ].filter((o) => o.value !== self);
+  // Two practices can share a name: tell them apart by a short reference.
+  const counts = new Map<string, number>();
+  for (const o of named) counts.set(o.label, (counts.get(o.label) ?? 0) + 1);
+  const recipients = named.map((o) => ((counts.get(o.label) ?? 0) > 1 ? { ...o, label: `${o.label} · ${shortId(o.value.split(":")[1]!)}` } : o));
   const waiting = outgoing.filter((r) => r.step && ["pending", "blocked", "scheduled"].includes(r.step.status));
   if (!appointments.length) return <EmptyState title={t("referrals.portal.newTitle")} body={t("referrals.portal.noAppointments")} />;
   return (
