@@ -41,6 +41,7 @@ NO = os.environ.get("NOTIFICATION", f"http://127.0.0.1:{PB}22")
 DBP = os.environ.get("DB_PREFIX", "orch_e2e")
 IDENTITY_DB = os.environ.get("IDENTITY_DB", f"postgresql://healuxa:dev@127.0.0.1:5432/{DBP}_identity")
 APPOINTMENT_DB = os.environ.get("APPOINTMENT_DB", f"postgresql://healuxa:dev@127.0.0.1:5432/{DBP}_appointment")
+NOTIFICATION_DB = os.environ.get("NOTIFICATION_DB", f"postgresql://healuxa:dev@127.0.0.1:5432/{DBP}_notification")
 PSQL = os.environ.get("PSQL", "/opt/homebrew/opt/postgresql@16/bin/psql")
 ADMIN_ROLE = "01JROLE00000000000000002"
 # Throwaway accounts on a local stack: a fresh random credential per run (gitleaks scans CI).
@@ -59,8 +60,8 @@ def check(response: httpx.Response, status: int = 200):
         return response
 
 
-def psql(db: str, sql: str) -> None:
-    subprocess.run([PSQL, db, "-qtAc", sql], check=True)
+def psql(db: str, sql: str) -> str:
+    return subprocess.run([PSQL, db, "-qtAc", sql], check=True, capture_output=True, text=True).stdout.strip()
 
 
 def register(c: httpx.Client, label: str) -> tuple[dict, str, str]:
@@ -182,6 +183,9 @@ def main() -> None:
     assert [r["id"] for r in check(c.get(f"{TE}/v1/referrals", params={"view": "incoming"}, headers=nurse))["data"]] == [lab_ref["id"]]
     check(c.delete(f"{PR}/v1/facilities/{lab['facility']['id']}/staff/{nurse_id}", headers=lab["admin"]), 204)
     check(c.get(f"{TE}/v1/referrals/{lab_ref['id']}", headers=nurse), 404)
+    # Notification recipients follow catalog.facility_staff_changed asynchronously; wait until the
+    # removal is applied before the next referral changes (access above is refused immediately).
+    wait("notification-service drops the removed member", lambda: psql(NOTIFICATION_DB, f"SELECT count(*) FROM recipient_links WHERE user_id = '{nurse_id}'") == "0")
     print("stranger 404; lab scheduler sees it, then loses access when removed from the lab")
 
     summary = check(c.get(f"{TE}/v1/referrals/summary", params={"facility_id": lab["facility"]["id"]}, headers=lab["admin"]))

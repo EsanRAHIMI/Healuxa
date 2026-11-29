@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from transformation_engine.domain import referral_rules as rules
 from transformation_engine.domain.plan_templates import STEP_INTAKE
+from transformation_engine.domain.security import utcnow
 from transformation_engine.events.publisher import event_publisher
 from transformation_engine.infra.models import Journey, Milestone, Phase, Referral
 
@@ -83,23 +84,32 @@ async def complete_milestone(
 
 
 async def sync_referral(db: AsyncSession, milestone: Milestone, action: str, *, now: datetime, actor: EventActor) -> None:
-    """Project a booking change of a referred step onto its referral (no-op when not allowed)."""
+    """Project a booking change of a referred step onto its referral (no-op when not allowed).
+
+    Audit entries carry the time the platform recorded the change (not the appointment's own
+    timestamps), so the trail always reads in the order things were learned.
+    """
     if not milestone.referral_id:
         return
     referral = await db.get(Referral, milestone.referral_id, with_for_update=True)
     if referral is None:
         return
-    if action not in rules.allowed_actions(referral.status, referral.recipient_status):
-        return
     from transformation_engine.domain.referrals import transition  # circular at import time
 
+    recorded_at = utcnow()
+    if action == rules.COMPLETED_ACTION and referral.status in (rules.PENDING, rules.ACCEPTED) and milestone.appointment_id:
+        # The completion arrived before (or without) its booking event: record the booking first.
+        referral.appointment_id = milestone.appointment_id
+        await transition(db, referral, rules.BOOKED_ACTION, actor_type="system", actor=actor, now=recorded_at)
+    if action not in rules.allowed_actions(referral.status, referral.recipient_status):
+        return
     if action == rules.BOOKED_ACTION:
         if referral.status == rules.BOOKED and referral.appointment_id == milestone.appointment_id:
             return  # the same booking moving through its lifecycle
         referral.appointment_id = milestone.appointment_id
     elif action == rules.BOOKING_RELEASED:
         referral.appointment_id = None
-    await transition(db, referral, action, actor_type="system", actor=actor, now=now)
+    await transition(db, referral, action, actor_type="system", actor=actor, now=recorded_at)
 
 
 async def unlock_dependents(db: AsyncSession, journey: Journey, milestone: Milestone, *, now: datetime, actor: EventActor) -> None:

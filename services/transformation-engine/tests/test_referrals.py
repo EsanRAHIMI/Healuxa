@@ -442,3 +442,21 @@ async def test_booking_release_returns_referral_to_accepted(client: AsyncClient,
     await _deliver(_appointment_event("appointment.cancelled", user_id=ctx["customer"], milestone_id=step_id, appointment_id=appt, facility_id=LAB))
     after = (await client.get(f"/v1/referrals/{referral['id']}", headers=hdr(ctx["customer"]))).json()
     assert after["status"] == "accepted" and after["appointment_id"] is None and after["step"]["care_state"] == "referred"
+
+
+async def test_completion_arriving_before_its_booking_event_still_reads_in_order(client: AsyncClient, directory: FakeDirectory) -> None:
+    """JetStream may deliver appointment.completed before appointment.requested is projected."""
+    ctx = await _consulted_journey(client)
+    doctor = str(ULID())
+    directory.owner(doctor, DOCTOR_PROVIDER)
+    referral = (
+        await client.post("/v1/referrals", json={"source_milestone_id": ctx["consult"]["id"], "recipient_type": "facility", "recipient_id": LAB, "service_category": "lab"}, headers=hdr(doctor))
+    ).json()
+    await client.post(f"/v1/referrals/{referral['id']}/customer-decision", json={"decision": "accept"}, headers=hdr(ctx["customer"]))
+    step_id, appt = referral["step"]["milestone_id"], str(ULID())
+    await _deliver(_appointment_event("appointment.completed", user_id=ctx["customer"], milestone_id=step_id, appointment_id=appt, facility_id=LAB))
+    late = await _deliver(_appointment_event("appointment.requested", user_id=ctx["customer"], milestone_id=step_id, appointment_id=appt, facility_id=LAB))
+    assert late.outcome == OUTCOME_SKIPPED  # the step is already completed
+    body = (await client.get(f"/v1/referrals/{referral['id']}", headers=hdr(ctx["customer"]))).json()
+    assert body["status"] == "completed" and body["appointment_id"] == appt
+    assert [h["action"] for h in body["history"]] == ["created", "customer_accepted", "booked", "completed"]
