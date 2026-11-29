@@ -1,12 +1,14 @@
 /**
- * Healuxa assistant (ai-orchestrator, ai.openapi.yaml). Replies come back as JSON (React Native
- * fetch has no streaming body) with action cards built server-side from verified data; tapping a
+ * Healuxa assistant (ai-orchestrator, ai.openapi.yaml). Replies stream as Server-Sent Events (the
+ * same contract the web BFF pipes through: status, delta, replace, then done/error) via expo/fetch;
+ * if the stream is unavailable the same Idempotency-Key is replayed as a JSON request, so the answer
+ * is never produced twice. Action cards are built server-side from verified data; tapping a
  * card opens the app's own booking, directory, journey or concierge screen. The assistant never
  * books or pays. "Talk to a person" is always one tap away.
  */
 import { randomUUID } from 'expo-crypto';
 import { useRouter } from 'expo-router';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { TextInput, View } from 'react-native';
 
 import type { AssistantCard, AssistantTurn } from '@/api/assistantTypes';
@@ -15,6 +17,7 @@ import { cardRoute } from '@/assistant/route';
 import { useAuth } from '@/auth/AuthProvider';
 import { formatMoney } from '@/format/money';
 import { formatDateTime } from '@/format/time';
+import { haptics } from '@/haptics';
 import { type MessageKey, useI18n } from '@/i18n';
 import { stepLabel } from '@/journey/plan';
 import { useApi } from '@/services';
@@ -44,7 +47,10 @@ export default function AssistantScreen() {
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<MessageKey | null>(null);
+  const [live, setLive] = useState<string>('');
   const lastKey = useRef<{ text: string; key: string } | null>(null);
+  const abort = useRef<AbortController | null>(null);
+  useEffect(() => () => abort.current?.abort(), []);
 
   if (auth.status !== 'signedIn') return <SignedOutPrompt intro={t('assistant.intro')} />;
 
@@ -60,18 +66,31 @@ export default function AssistantScreen() {
     setTurns((cur) => [...cur, pending]);
     setDraft('');
     try {
+      const controller = new AbortController();
+      abort.current = controller;
       const reply = await auth.withAuth(async (tk) => {
         const sid = sessionId ?? (await api.assistant.createSession(tk, language)).id;
         setSessionId(sid);
-        return api.assistant.send(tk, sid, text, key);
+        let received = false;
+        try {
+          return await api.assistant.stream(tk, sid, text, key, { onText: (full) => { received = true; setLive(full); } }, controller.signal);
+        } catch (e) {
+          // No streamed byte arrived (proxy or runtime without streaming): replay as JSON.
+          if (!received && e instanceof ApiError && e.isNetwork && !controller.signal.aborted) return api.assistant.send(tk, sid, text, key);
+          throw e;
+        }
       });
       setTurns((cur) => [...cur, reply]);
       lastKey.current = null;
+      haptics.tap();
     } catch (e) {
+      if (abort.current?.signal.aborted) return;
       setTurns((cur) => cur.filter((x) => x.id !== pending.id));
       setDraft(text);
       setError(errorMessage(e));
     } finally {
+      abort.current = null;
+      setLive('');
       setBusy(false);
     }
   };
@@ -84,11 +103,11 @@ export default function AssistantScreen() {
   const starters: MessageKey[] = ['assistant.starter.nextStep', 'assistant.starter.appointments', 'assistant.starter.person'];
 
   return (
-    <Screen testID="assistant-screen">
+    <Screen testID="assistant-screen" automaticallyAdjustKeyboardInsets keyboardDismissMode="interactive">
       <AppText muted>{t('assistant.intro')}</AppText>
       <Row style={{ justifyContent: 'flex-end' }}>
         {turns.length ? (
-          <Button kind="link" label={t('assistant.newChat')} onPress={() => { setTurns([]); setSessionId(null); setError(null); }} testID="assistant-new" />
+          <Button kind="link" label={t('assistant.newChat')} onPress={() => { abort.current?.abort(); setTurns([]); setSessionId(null); setError(null); }} testID="assistant-new" />
         ) : null}
         <Button kind="secondary" label={t('assistant.talkToPerson')} onPress={() => router.push('/concierge/new')} testID="assistant-handoff" />
       </Row>
@@ -118,7 +137,16 @@ export default function AssistantScreen() {
             </Card>
           </View>
         ))}
-        {busy ? (
+        {busy && live ? (
+          <View style={{ alignItems: 'flex-start' }} testID="assistant-streaming">
+            <Card style={{ maxWidth: '92%' }}>
+              <AppText variant="caption" muted>
+                {t('assistant.name')}
+              </AppText>
+              <AppText>{live}</AppText>
+            </Card>
+          </View>
+        ) : busy ? (
           <AppText muted accessibilityLiveRegion="polite" testID="assistant-thinking">
             {t('assistant.thinking')}
           </AppText>

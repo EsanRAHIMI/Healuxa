@@ -1,3 +1,4 @@
+import { fetch as streamingFetch } from 'expo/fetch';
 import { createContext, type ReactNode, useContext } from 'react';
 
 import { type ApiClient, createApiClient } from './api/client';
@@ -26,7 +27,10 @@ export function createServices(): Services {
     journeyBaseUrl: config.journeyBaseUrl,
     assessmentBaseUrl: config.assessmentBaseUrl,
     aiBaseUrl: config.aiBaseUrl,
+    profileBaseUrl: config.profileBaseUrl,
     fetch: (input, init) => fetch(input, init),
+    // expo/fetch exposes the response body as a stream (assistant SSE); global fetch does not.
+    streamFetch: (input, init) => streamingFetch(input, init as never) as unknown as Promise<Response>,
     cache: new PublicCache(createFileStore('cache', 'public-directory')),
   });
   const tokenStore = new TokenStore();

@@ -2,17 +2,25 @@
   "applinks": {
     "details": [
       {
-        "appIDs": ["APPLE_TEAM_ID.ae.healuxa.app"],
+        "appIDs": ["4A6WSFKR2T.ae.healuxa.app"],
         "components": [
-          { "/": "/providers/*", "comment": "Provider profile" },
-          { "/": "/facilities/*", "comment": "Facility page" },
-          { "/": "/services", "comment": "Services catalog" },
-          { "/": "/services/*", "comment": "Services catalog" }
+          { "/": "/*/providers*", "comment": "Provider directory and profiles" },
+          { "/": "/*/facilities*", "comment": "Facility pages" },
+          { "/": "/*/services*", "comment": "Services catalog (campaign links carry utm_* parameters)" },
+          { "/": "/*/book/*", "comment": "Booking a service" },
+          { "/": "/*/account/bookings*", "comment": "Booking e-mails" },
+          { "/": "/*/account/concierge*", "comment": "Concierge requests" },
+          { "/": "/*/account/records*", "comment": "Medical records" },
+          { "/": "/*/journey*", "comment": "Journey plan" },
+          { "/": "/*/medical-travel*", "comment": "Medical travel campaign" },
+          { "/": "/providers*" },
+          { "/": "/facilities*" },
+          { "/": "/services*" }
         ]
       }
     ]
   },
   "webcredentials": {
-    "apps": ["APPLE_TEAM_ID.ae.healuxa.app"]
+    "apps": ["4A6WSFKR2T.ae.healuxa.app"]
   }
 }

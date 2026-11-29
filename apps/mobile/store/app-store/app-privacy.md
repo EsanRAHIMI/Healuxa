@@ -15,17 +15,20 @@ cross-app tracking. `NSPrivacyTracking = false`, no tracking domains.
 | Contact Info | Phone Number | Yes (if user registers with a phone number) | Yes | No | App Functionality | same |
 | Identifiers | User ID | Yes | Yes | No | App Functionality | account id issued by identity-service |
 | Usage Data / Diagnostics | — | **No** | — | — | — | no crash/analytics SDK is bundled |
-| Health & Fitness | Health | **No** (this version) | — | — | — | the app does not collect assessments, symptoms or medical records yet |
+| Health & Fitness | Health | **Yes** — medical documents the user uploads to Records | Yes | No | App Functionality | profile-service `uploadRecord` (encrypted at rest; shared with a provider only by the user's consent grant, revocable) |
+| User Content | Photos or Videos | Yes — only a photo the user takes or picks for a record | Yes | No | App Functionality | same; no library access beyond the system picker |
+| User Content | Other User Content | Yes — concierge and assistant messages | Yes | No | App Functionality | concierge-service, ai-orchestrator |
+| Identifiers | Device ID | Only if the user turns on push: the APNs device token | Yes | No | App Functionality | notification-service `registerDeviceToken` (owner decides whether Apple counts a push token here; declaring it is the safe answer) |
 | Location | — | No | — | — | — | directory search uses a city filter only |
-| Contacts, Photos, Audio, Browsing, Search history, Financial, Purchases | — | No | — | — | — | — |
+| Contacts, Audio, Browsing, Search history, Financial, Purchases | — | No | — | — | — | — |
 
 Notes for the owner:
 
 - Server-side the identity service records the **IP address** of sign-ins (sessions list). Apple
   treats IP collected for security as not "collected" only if it is not linked/retained beyond
   that purpose — confirm the retention policy, otherwise declare *Identifiers → Device ID / Other*.
-- When booking, assessments or push notifications ship, this file must be updated (Health data,
-  Device ID for push tokens, Purchase history).
+- Records, photos, messages and the push token are now declared above. If payments ship in the app,
+  add Purchase history.
 - Account deletion: fully in-app (Account → Delete account, password re-confirmation) via
   identity-service `authDeleteAccount`.
 

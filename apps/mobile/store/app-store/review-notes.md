@@ -21,6 +21,11 @@
    sign-in removed, all sessions revoked, other services erase or anonymise the user's data.
 5. Biometric unlock (Account → Biometric unlock) is optional; Face ID is only requested after the
    user turns it on.
+6. **Medical records** (Home → Medical records): upload a PDF, or photograph a document — the camera
+   permission is requested only then. Share with a practitioner the user has booked, for 7–180 days;
+   Stop sharing ends access at once; Access history lists every view.
+7. **Assistant** (Home → Ask the assistant): answers about bookings and verified services; it gives no
+   medical advice and offers a human coordinator on every screen.
 
 **Medical disclaimer** — Healuxa is a directory and concierge service; it does not diagnose or
 treat. Practitioners are independently licensed by DHA / DOH / MOHAP.

@@ -39,12 +39,15 @@ jobs:
       - name: Generate native iOS project and install pods
         working-directory: apps/mobile
         run: npx expo prebuild --platform ios --clean
-      - name: Record scene manifest and linked native modules
-        working-directory: apps/mobile/ios
+      - name: Launch guard (scene life cycle, purpose strings, privacy manifest, TLS)
+        working-directory: apps/mobile
+        env:
+          EXPO_PUBLIC_API_BASE_URL: https://api.healuxa.ae
         run: |
           xcodebuild -version
-          grep -c UIApplicationSceneManifest Healuxa/Info.plist || echo "UIApplicationSceneManifest: absent"
-          grep -nE "^  - (RNReanimated|RNWorklets|ExpoModulesCore|React-Core|hermes-engine) [(]" Podfile.lock || true
+          xcodebuild -showsdks | grep -i iphoneos
+          node scripts/verify-ios-launch.mjs ios
+          grep -nE "^  - (RNReanimated|RNWorklets|ExpoModulesCore|React-Core|hermes-engine) [(]" ios/Podfile.lock || true
       - name: xcodebuild (Release, iOS Simulator)
         working-directory: apps/mobile/ios
         run: |
