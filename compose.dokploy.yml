@@ -1,6 +1,7 @@
 # Dokploy Git source; Compose Path = ./compose.dokploy.yml
 # Required variables: infrastructure/production/dokploy.env.example
-# First deployment uses NEW named volumes. Do not apply to a previously initialised database.
+# Existing volumes are supported: postgres-bootstrap creates service databases added later (idempotent).
+# Release steps: infrastructure/production/LAUNCH_RUNBOOK.md
 # Public domains: web:3000 and gateway:8080 ONLY. Backends/data stay private.
 name: healuxa
 services:
@@ -35,6 +36,33 @@ services:
       context: .
       dockerfile: infrastructure/production/postgres/Dockerfile
     pull_policy: build
+  postgres-bootstrap:
+    # Creates service databases added after the first deployment (idempotent; never alters existing ones).
+    image: healuxa/postgres:latest
+    restart: 'no'
+    networks:
+    - healuxa
+    entrypoint:
+    - ensure-databases
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGHOST: postgres
+      PGPASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      POSTGRES_USER: healuxa_admin
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      POSTGRES_DB: healuxa
+      IDENTITY_DB_PASSWORD: ${IDENTITY_DB_PASSWORD:?set IDENTITY_DB_PASSWORD}
+      TRANSFORMATION_DB_PASSWORD: ${TRANSFORMATION_DB_PASSWORD:?set TRANSFORMATION_DB_PASSWORD}
+      PROVIDER_DB_PASSWORD: ${PROVIDER_DB_PASSWORD:?set PROVIDER_DB_PASSWORD}
+      APPOINTMENT_DB_PASSWORD: ${APPOINTMENT_DB_PASSWORD:?set APPOINTMENT_DB_PASSWORD}
+      CONCIERGE_DB_PASSWORD: ${CONCIERGE_DB_PASSWORD:?set CONCIERGE_DB_PASSWORD}
+      NOTIFICATION_DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD:?set NOTIFICATION_DB_PASSWORD}
+      PAYMENT_DB_PASSWORD: ${PAYMENT_DB_PASSWORD:?set PAYMENT_DB_PASSWORD}
+      SUBSCRIPTION_DB_PASSWORD: ${SUBSCRIPTION_DB_PASSWORD:?set SUBSCRIPTION_DB_PASSWORD}
+      AI_DB_PASSWORD: ${AI_DB_PASSWORD:?set AI_DB_PASSWORD}
+    pull_policy: never
   redis:
     image: redis:7-alpine
     restart: unless-stopped
@@ -697,6 +725,8 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      postgres-bootstrap:
+        condition: service_completed_successfully
     environment:
       APP_ENV: production
       TENANT_DEFAULT: healuxa-dubai
