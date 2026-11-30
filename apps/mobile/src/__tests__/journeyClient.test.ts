@@ -34,6 +34,15 @@ const journey = { id: 'J1', user_id: 'U1', primary_goals: ['skin_health'], statu
 const problem = (status: number, code: string) => jsonResponse(status, { code, title: code, status, trace_id: 't' });
 
 describe('journey client', () => {
+  it('lists the customer referrals of a journey and sends a decision with an idempotency key', async () => {
+    const { client, calls } = clientWith(() => jsonResponse(200, { data: [], page: { limit: 50, has_more: false } }));
+    await client.journeys.referrals('tok', 'J1');
+    expect(calls[0]!.url).toBe('http://j/v1/referrals?view=customer&journey_id=J1&limit=50');
+    await client.journeys.decideReferral('tok', 'R1', 'accept', 'key-r');
+    expect(calls[1]).toMatchObject({ url: 'http://j/v1/referrals/R1/customer-decision', method: 'POST', body: { decision: 'accept' } });
+    expect(calls[1]!.headers['Idempotency-Key']).toBe('key-r');
+  });
+
   it('creates a journey with the goals in order and an idempotency key', async () => {
     const { client, calls } = clientWith(() => jsonResponse(201, journey));
     await expect(client.journeys.create('tok', { user_id: 'U1', primary_goals: ['skin_health', 'longevity'] }, 'key-1')).resolves.toEqual(journey);
@@ -126,7 +135,7 @@ describe('journey client', () => {
 describe('journey loaders', () => {
   it('returns the start state without further calls when there is no journey', async () => {
     const { client, calls } = clientWith(() => problem(404, 'not_found'));
-    await expect(loadJourneyPlan(client, 'tok', 'U1')).resolves.toEqual({ journey: null, roadmap: null, appointments: {} });
+    await expect(loadJourneyPlan(client, 'tok', 'U1')).resolves.toEqual({ journey: null, roadmap: null, appointments: {}, referrals: [] });
     await expect(loadJourneySummary(client, 'tok', 'U1')).resolves.toEqual({ journey: null, roadmap: null, nextActions: [] });
     expect(calls).toHaveLength(2);
   });

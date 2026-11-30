@@ -9,7 +9,7 @@ import JourneyIntake from '../../app/journey/intake';
 import Services from '../../app/services';
 import type { ApiClient } from '../api/client';
 import { ApiError } from '../api/errors';
-import type { Journey, Roadmap } from '../api/types';
+import type { Journey, Referral, Roadmap } from '../api/types';
 import { en } from '../i18n/en';
 import { I18nProvider } from '../i18n';
 import { GoalPicker } from '../journey/GoalPicker';
@@ -85,6 +85,33 @@ function roadmapWith(intake: 'pending' | 'completed'): Roadmap {
   };
 }
 
+const labReferral: Referral = {
+  id: 'R1',
+  journey_id: 'J1',
+  user_id: 'U1',
+  referrer: { type: 'provider', id: 'PR1', name: 'Dr. Noor' },
+  recipient: { type: 'facility', id: 'FLAB', name: 'Gulf Lab' },
+  service_category: 'lab',
+  note: 'Fasting 8 hours',
+  status: 'pending',
+  recipient_status: 'accepted',
+  shared_grant_ids: [],
+  step: { milestone_id: 'M6', status: 'pending', care_state: 'referred' },
+  allowed_actions: ['customer_decision'],
+  created_at: '2026-11-29T10:00:00Z',
+  updated_at: '2026-11-29T10:00:00Z',
+};
+const imagingReferral: Referral = {
+  ...labReferral,
+  id: 'R2',
+  recipient: { type: 'facility', id: 'FIMG', name: 'Bay Imaging' },
+  service_category: 'imaging',
+  note: null,
+  status: 'accepted',
+  step: { milestone_id: 'M7', status: 'blocked', care_state: 'locked', depends_on_milestone_id: 'M6' },
+  allowed_actions: ['share'],
+};
+
 function fakeApi() {
   const api = {
     journeys: {
@@ -94,6 +121,8 @@ function fakeApi() {
       nextActions: jest.fn(async () => []),
       completeMilestone: jest.fn(async () => ({ id: 'M2', title: '', status: 'completed' as const })),
       close: jest.fn(async () => ({ ...journey, status: 'churned' as const })),
+      referrals: jest.fn(async (): Promise<{ data: Referral[] }> => ({ data: [] })),
+      decideReferral: jest.fn(async (_tk: string, id: string, decision: string) => ({ ...labReferral, id, status: decision === 'accept' ? 'accepted' : 'declined' })),
     },
     assessments: {
       startIntake: jest.fn(async () => ({ id: 'A1', user_id: 'U1', kind: 'intake', status: 'in_progress' as const })),
@@ -472,5 +501,64 @@ describe('home journey card', () => {
     expect(screen.getByText(en['journey.home.unavailable'])).toBeTruthy();
     await fireEvent.press(screen.getByTestId('home-journey-retry'));
     expect(failed.reload).toHaveBeenCalled();
+  });
+});
+
+describe('referrals on the journey screen', () => {
+  it('shows the multi-provider steps and lets the customer accept a referral in one tap', async () => {
+    const api = fakeApi();
+    const roadmap = roadmapWith('completed');
+    roadmap.phases[1]!.milestones.push(
+      { id: 'M6', title: 'Lab (server)', status: 'pending', code: 'referral', service_category: 'lab', party_name: 'Gulf Lab', referral_id: 'R1', care_state: 'referred', sequence: 3 },
+      { id: 'M7', title: 'Imaging (server)', status: 'blocked', code: 'referral', service_category: 'imaging', party_name: 'Bay Imaging', referral_id: 'R2', depends_on_milestone_id: 'M6', care_state: 'locked', sequence: 4 }
+    );
+    api.journeys.roadmap.mockResolvedValue(roadmap);
+    api.journeys.referrals.mockResolvedValue({ data: [labReferral, imagingReferral] });
+    await render(wrap(<JourneyScreen />, api));
+
+    expect(await screen.findByTestId('journey-referrals')).toBeTruthy();
+    expect(screen.getAllByText('Laboratory tests with Gulf Lab').length).toBeGreaterThan(0);
+    expect(screen.getByTestId('step-status-M6').props.children).toBe(en['referral.careState.referred']);
+    expect(screen.getByTestId('step-status-M7').props.children).toBe(en['referral.careState.locked']);
+    expect(screen.queryByTestId('step-book-M6')).toBeNull();
+    expect(screen.getByText(en['referral.locked'])).toBeTruthy();
+    expect(screen.queryByTestId('referral-book-R2')).toBeNull();
+
+    await fireEvent.press(screen.getByTestId('referral-accept-R1'));
+    await waitFor(() => expect(api.journeys.decideReferral).toHaveBeenCalledWith('tok', 'R1', 'accept', expect.any(String)));
+    expect(api.journeys.referrals.mock.calls.length).toBeGreaterThan(1);
+  });
+
+  it('books an accepted referral with the named practice and confirms a decline first', async () => {
+    const api = fakeApi();
+    api.journeys.referrals.mockResolvedValue({
+      data: [{ ...labReferral, status: 'accepted', allowed_actions: ['share'] }, { ...labReferral, id: 'R3', recipient: { type: 'provider', id: 'PR9', name: 'Dr. Sam' } }],
+    });
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    await render(wrap(<JourneyScreen />, api));
+    await fireEvent.press(await screen.findByTestId('referral-book-R1'));
+    expect(mockRouter.push).toHaveBeenCalledWith({ pathname: '/services', params: { milestoneId: 'M6', facilityId: 'FLAB' } });
+
+    await fireEvent.press(screen.getByTestId('referral-decline-R3'));
+    expect(api.journeys.decideReferral).not.toHaveBeenCalled();
+    const buttons = alert.mock.calls[0]![2]!;
+    await act(async () => buttons[1]!.onPress!());
+    expect(api.journeys.decideReferral).toHaveBeenCalledWith('tok', 'R3', 'decline', expect.any(String));
+    alert.mockRestore();
+  });
+
+  it('keeps the plan usable when referrals cannot be loaded', async () => {
+    const api = fakeApi();
+    api.journeys.referrals.mockRejectedValue(new ApiError({ status: 503, code: 'service_unavailable' }));
+    await render(wrap(<JourneyScreen />, api));
+    expect(await screen.findByTestId('journey-timeline')).toBeTruthy();
+    expect(screen.queryByTestId('journey-referrals')).toBeNull();
+  });
+
+  it('filters the services list to the referred practice', async () => {
+    const api = fakeApi();
+    mockParams = { milestoneId: 'M6', facilityId: 'FLAB' };
+    await render(wrap(<Services />, api));
+    await waitFor(() => expect(api.directory.listServices).toHaveBeenCalledWith({ facility_id: 'FLAB', limit: 100 }));
   });
 });

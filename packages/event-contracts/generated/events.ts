@@ -30,13 +30,19 @@ export interface EventEnvelope<T = unknown> {
 
 // ── journey (transformation-engine) ───────────────────────────────────────────
 export interface JourneyCreated { journey_id: Ulid; user_id: Ulid; primary_goals: string[]; status: "draft" | "onboarding" | "active"; started_at: Timestamp; target_completion?: Timestamp; ltv_projection?: Money }
-export interface JourneyRoadmapUpdated { journey_id: Ulid; user_id: Ulid; milestone_count: number; reason: "assessment" | "reassessment" | "outcome" | "manual" | "ai_recommendation" }
+export interface JourneyRoadmapUpdated { journey_id: Ulid; user_id: Ulid; milestone_count: number; reason: "assessment" | "reassessment" | "outcome" | "manual" | "ai_recommendation" | "referral" }
 export interface JourneyMilestoneCompleted { journey_id: Ulid; user_id: Ulid; milestone_id: Ulid; phase_id?: Ulid; provider_id?: Ulid; appointment_id?: Ulid; outcome_delta?: Score01; completed_at: Timestamp }
 export interface JourneyPhaseCompleted { journey_id: Ulid; user_id: Ulid; phase_id: Ulid; completed_at: Timestamp }
 export interface JourneyNextAction { journey_id: Ulid; user_id: Ulid; action_type: "book" | "assess" | "renew" | "upsell" | "adherence" | "follow_up" | "contact"; priority?: "low" | "medium" | "high" | "urgent"; due_at?: Timestamp }
 export interface JourneyAtRisk { journey_id: Ulid; user_id: Ulid; risk_reason: "payment_failed" | "low_adherence" | "no_show" | "negative_review" | "inactivity" | "churn_model"; churn_risk: Score01 }
 export interface JourneyReassessmentDue { journey_id: Ulid; user_id: Ulid; due_at: Timestamp }
 export interface JourneyCompleted { journey_id: Ulid; user_id: Ulid; completed_at: Timestamp; outcome_score: Score01; realized_ltv?: Money }
+export type ReferralCategory = "lab" | "imaging" | "specialist" | "treatment" | "follow_up";
+export type ReferralStatus = "pending" | "accepted" | "declined" | "rejected" | "cancelled" | "booked" | "completed";
+interface JourneyReferralFields { referral_id: Ulid; journey_id: Ulid; user_id: Ulid; milestone_id?: Ulid; referrer_type: "provider" | "facility" | "concierge"; referrer_id?: Ulid; referred_by: Ulid; recipient_type: "provider" | "facility"; recipient_id: Ulid; service_category: ReferralCategory; status: ReferralStatus; recipient_status: "pending" | "accepted" | "declined"; appointment_id?: Ulid }
+export interface JourneyReferralCreated extends JourneyReferralFields { source_milestone_id?: Ulid; created_at: Timestamp }
+export interface JourneyReferralStatusChanged extends JourneyReferralFields { action: "customer_accepted" | "customer_declined" | "recipient_accepted" | "recipient_declined" | "cancelled" | "booked" | "booking_released" | "completed" | "records_shared"; actor_type: "customer" | "provider" | "facility" | "concierge" | "system"; reason?: "no_capacity" | "not_offered" | "customer_preference" | "other"; changed_at: Timestamp }
+export interface JourneyMilestoneUnlocked { journey_id: Ulid; user_id: Ulid; milestone_id: Ulid; depends_on_milestone_id: Ulid; unlocked_at: Timestamp; referral_id?: Ulid; recipient_type?: "provider" | "facility"; recipient_id?: Ulid; service_category?: ReferralCategory }
 
 // ── appointment (appointment-service) ─────────────────────────────────────────
 export type AppointmentParty = "customer" | "provider" | "facility" | "platform" | "system";
@@ -109,6 +115,9 @@ export interface EventPayloadMap {
   "journey.at_risk": JourneyAtRisk;
   "journey.reassessment_due": JourneyReassessmentDue;
   "journey.completed": JourneyCompleted;
+  "journey.referral_created": JourneyReferralCreated;
+  "journey.referral_status_changed": JourneyReferralStatusChanged;
+  "journey.milestone_unlocked": JourneyMilestoneUnlocked;
   "appointment.requested": AppointmentRequested;
   "appointment.created": AppointmentCreated;
   "appointment.accepted": AppointmentAccepted;

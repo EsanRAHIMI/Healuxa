@@ -1,10 +1,11 @@
 openapi: 3.1.0
 info:
   title: Healuxa Transformation Engine API
-  version: 3.3.0
+  version: 3.4.0
   description: >
     Core orchestrator (Customer Success) Open Host Service. Owns the Journey aggregate
-    (goals, milestones, phases, next-actions, outcomes). Composes specialized engines but
+    (goals, milestones, phases, next-actions, outcomes) and the referrals that coordinate the
+    independent providers and facilities of one journey. Composes specialized engines but
     owns no clinical, money, or pricing data. See Healuxa_DDD_Boundaries.md §3.1.
 servers:
   - url: https://api.healuxa.com/v1
@@ -15,6 +16,14 @@ security:
   - bearerAuth: []
 tags:
   - name: journeys
+  - name: referrals
+    description: >
+      A practice that delivered a step of a journey (or a concierge coordinator) refers the customer
+      to another verified provider or facility for one step: lab, imaging, specialist, treatment or
+      follow-up. The customer accepts or declines and books; the receiving practice accepts or
+      declines. Parties are derived from provider-service on every request (a removed clinic member
+      loses access at once); anyone else gets 404. Every change is audited and emits a
+      `journey.referral_*` event.
 paths:
   /journeys:
     post:
@@ -169,7 +178,199 @@ paths:
                 properties:
                   health_index: { type: number, minimum: 0, maximum: 1 }
                   status: { $ref: "#/components/schemas/JourneyStatus" }
+  /referrals:
+    post:
+      operationId: createReferral
+      summary: Refer the customer from a journey step to another provider or facility (emits journey.referral_created)
+      tags: [referrals]
+      x-required-permission: referrals:write
+      description: >
+        Allowed for staff of the practice that delivered the source step (its booking named that
+        provider or facility; facility roles facility_admin and scheduler) and for holders of
+        concierge:coordinate. Adds a referred step to the journey; with `depends_on_milestone_id`
+        the step stays `blocked` until that step completes.
+      parameters:
+        - $ref: "./_shared/components.yaml#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReferralCreate" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Referral" }
+        "403": { $ref: "./_shared/components.yaml#/components/responses/Forbidden" }
+        "404": { $ref: "./_shared/components.yaml#/components/responses/NotFound" }
+        "409": { $ref: "./_shared/components.yaml#/components/responses/Conflict" }
+        "422": { $ref: "./_shared/components.yaml#/components/responses/Unprocessable" }
+        "503": { $ref: "#/components/responses/DirectoryUnavailable" }
+    get:
+      operationId: listReferrals
+      summary: List referrals visible to the caller
+      tags: [referrals]
+      x-required-permission: referrals:read
+      parameters:
+        - name: view
+          in: query
+          description: customer — your own; incoming / outgoing — for the practices you act for; all — coordinators only.
+          schema: { type: string, enum: [customer, incoming, outgoing, all], default: customer }
+        - { name: state, in: query, schema: { type: string, enum: [open, all], default: all } }
+        - { name: provider_id, in: query, description: Limit to one practice you act for., schema: { $ref: "./_shared/components.yaml#/components/schemas/Id" } }
+        - { name: facility_id, in: query, description: Limit to one facility you act for., schema: { $ref: "./_shared/components.yaml#/components/schemas/Id" } }
+        - { name: journey_id, in: query, schema: { $ref: "./_shared/components.yaml#/components/schemas/Id" } }
+        - $ref: "./_shared/components.yaml#/components/parameters/Limit"
+        - $ref: "./_shared/components.yaml#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ReferralList" }
+        "403": { $ref: "./_shared/components.yaml#/components/responses/Forbidden" }
+        "503": { $ref: "#/components/responses/DirectoryUnavailable" }
+  /referrals/summary:
+    get:
+      operationId: getReferralSummary
+      summary: Needs-action counts for a practice dashboard
+      tags: [referrals]
+      x-required-permission: referrals:read
+      parameters:
+        - { name: provider_id, in: query, schema: { $ref: "./_shared/components.yaml#/components/schemas/Id" } }
+        - { name: facility_id, in: query, schema: { $ref: "./_shared/components.yaml#/components/schemas/Id" } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ReferralSummary" }
+        "403": { $ref: "./_shared/components.yaml#/components/responses/Forbidden" }
+        "503": { $ref: "#/components/responses/DirectoryUnavailable" }
+  /referrals/{id}:
+    get:
+      operationId: getReferral
+      summary: Get a referral with its audit trail
+      tags: [referrals]
+      x-required-permission: referrals:read
+      parameters:
+        - { name: id, in: path, required: true, schema: { $ref: "./_shared/components.yaml#/components/schemas/Id" } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Referral" }
+        "404": { $ref: "./_shared/components.yaml#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/DirectoryUnavailable" }
+  /referrals/{id}/customer-decision:
+    post:
+      operationId: decideReferralAsCustomer
+      summary: The customer accepts or declines a referral
+      tags: [referrals]
+      x-required-permission: referrals:write
+      description: The journey's customer only. Declining cancels the referred step.
+      parameters:
+        - { name: id, in: path, required: true, schema: { $ref: "./_shared/components.yaml#/components/schemas/Id" } }
+        - $ref: "./_shared/components.yaml#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CustomerDecision" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Referral" }
+        "403": { $ref: "./_shared/components.yaml#/components/responses/Forbidden" }
+        "404": { $ref: "./_shared/components.yaml#/components/responses/NotFound" }
+        "409": { $ref: "./_shared/components.yaml#/components/responses/Conflict" }
+        "422": { $ref: "./_shared/components.yaml#/components/responses/Unprocessable" }
+  /referrals/{id}/recipient-decision:
+    post:
+      operationId: decideReferralAsRecipient
+      summary: The receiving practice accepts or declines a referral
+      tags: [referrals]
+      x-required-permission: referrals:write
+      description: Staff of the receiving provider or facility only; answered once. Declining rejects the referral and cancels its step.
+      parameters:
+        - { name: id, in: path, required: true, schema: { $ref: "./_shared/components.yaml#/components/schemas/Id" } }
+        - $ref: "./_shared/components.yaml#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RecipientDecision" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Referral" }
+        "403": { $ref: "./_shared/components.yaml#/components/responses/Forbidden" }
+        "404": { $ref: "./_shared/components.yaml#/components/responses/NotFound" }
+        "409": { $ref: "./_shared/components.yaml#/components/responses/Conflict" }
+        "422": { $ref: "./_shared/components.yaml#/components/responses/Unprocessable" }
+  /referrals/{id}/cancel:
+    post:
+      operationId: cancelReferral
+      summary: The referring practice or a coordinator withdraws a referral
+      tags: [referrals]
+      x-required-permission: referrals:write
+      description: Not allowed once booked (cancel the appointment instead).
+      parameters:
+        - { name: id, in: path, required: true, schema: { $ref: "./_shared/components.yaml#/components/schemas/Id" } }
+        - $ref: "./_shared/components.yaml#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReferralCancel" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Referral" }
+        "403": { $ref: "./_shared/components.yaml#/components/responses/Forbidden" }
+        "404": { $ref: "./_shared/components.yaml#/components/responses/NotFound" }
+        "409": { $ref: "./_shared/components.yaml#/components/responses/Conflict" }
+        "422": { $ref: "./_shared/components.yaml#/components/responses/Unprocessable" }
+  /referrals/{id}/shares:
+    post:
+      operationId: linkReferralShare
+      summary: Link a records grant the customer made for this referral
+      tags: [referrals]
+      x-required-permission: referrals:write
+      description: The customer only, after accepting. The grant itself is created, enforced and revoked in profile-service (createRecordGrant / revokeRecordGrant); this records the link for the timeline.
+      parameters:
+        - { name: id, in: path, required: true, schema: { $ref: "./_shared/components.yaml#/components/schemas/Id" } }
+        - $ref: "./_shared/components.yaml#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReferralShare" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Referral" }
+        "403": { $ref: "./_shared/components.yaml#/components/responses/Forbidden" }
+        "404": { $ref: "./_shared/components.yaml#/components/responses/NotFound" }
+        "409": { $ref: "./_shared/components.yaml#/components/responses/Conflict" }
+        "422": { $ref: "./_shared/components.yaml#/components/responses/Unprocessable" }
 components:
+  responses:
+    DirectoryUnavailable:
+      description: provider-service could not confirm practice membership — the request is refused, never assumed.
+      content:
+        application/json:
+          schema: { $ref: "./_shared/components.yaml#/components/schemas/Error" }
   securitySchemes:
     bearerAuth:
       $ref: "./_shared/components.yaml#/components/securitySchemes/bearerAuth"
@@ -241,9 +442,9 @@ components:
       properties:
         id: { $ref: "./_shared/components.yaml#/components/schemas/Id" }
         title: { type: string }
-        status: { type: string, enum: [pending, scheduled, in_progress, completed, blocked] }
+        status: { type: string, enum: [pending, scheduled, in_progress, completed, blocked, cancelled] }
         due_at: { type: [string, "null"], format: date-time }
-        code: { type: [string, "null"], description: "intake_assessment | consultation | care | follow_up | progress_review" }
+        code: { type: [string, "null"], description: "intake_assessment | consultation | care | follow_up | progress_review | referral" }
         goal: { type: [string, "null"] }
         phase_id: { type: [string, "null"] }
         sequence: { type: integer }
@@ -251,14 +452,155 @@ components:
         appointment_id: { type: [string, "null"] }
         scheduled_at: { type: [string, "null"], format: date-time }
         completed_at: { type: [string, "null"], format: date-time }
+        care_state: { $ref: "#/components/schemas/CareState" }
+        provider_id: { type: [string, "null"], description: Practitioner delivering the step (from its booking or referral). }
+        facility_id: { type: [string, "null"], description: Facility delivering the step (from its booking or referral). }
+        party_name: { type: [string, "null"], description: Name of the referred provider or facility. }
+        depends_on_milestone_id: { type: [string, "null"], description: The step this one waits for; it is `blocked` until that one completes. }
+        referral_id: { type: [string, "null"] }
+        unlocked_at: { type: [string, "null"], format: date-time }
+    CareState:
+      type: string
+      description: >
+        Where a step stands across providers (derived): planned, locked (waiting for another step),
+        referred (referral open, not booked), booked, done, cancelled.
+      enum: [planned, locked, referred, booked, done, cancelled]
     NextAction:
       type: object
       description: Derived from the pending steps of the current phase; the first one has priority high.
       properties:
-        action_type: { type: string, enum: [book, assess, renew, upsell, adherence, follow_up, contact] }
+        action_type: { type: string, enum: [book, assess, renew, upsell, adherence, follow_up, contact, review_referral] }
         priority: { type: string, enum: [low, medium, high, urgent] }
         due_at: { type: [string, "null"], format: date-time }
         milestone_id: { type: [string, "null"] }
         milestone_code: { type: [string, "null"] }
         goal: { type: [string, "null"] }
         service_category: { type: [string, "null"] }
+        referral_id: { type: [string, "null"] }
+        party_name: { type: [string, "null"] }
+    OrgType:
+      type: string
+      enum: [provider, facility]
+    ReferralCategory:
+      type: string
+      enum: [lab, imaging, specialist, treatment, follow_up]
+    ReferralStatus:
+      type: string
+      enum: [pending, accepted, declined, rejected, cancelled, booked, completed]
+    RecipientStatus:
+      type: string
+      enum: [pending, accepted, declined]
+    DeclineReason:
+      type: string
+      enum: [no_capacity, not_offered, customer_preference, other]
+    ReferralCreate:
+      type: object
+      additionalProperties: false
+      required: [source_milestone_id, recipient_type, recipient_id, service_category]
+      properties:
+        source_milestone_id: { $ref: "./_shared/components.yaml#/components/schemas/Id" }
+        recipient_type: { $ref: "#/components/schemas/OrgType" }
+        recipient_id: { $ref: "./_shared/components.yaml#/components/schemas/Id" }
+        service_category: { $ref: "#/components/schemas/ReferralCategory" }
+        note:
+          type: [string, "null"]
+          maxLength: 500
+          description: Logistics for the customer and the receiving practice. Never sent in notifications or events; hidden from coordinators.
+        depends_on_milestone_id: { $ref: "./_shared/components.yaml#/components/schemas/Id" }
+        referrer_type: { $ref: "#/components/schemas/OrgType" }
+        referrer_id: { $ref: "./_shared/components.yaml#/components/schemas/Id" }
+    OrgRef:
+      type: object
+      required: [type]
+      properties:
+        type: { type: string, enum: [provider, facility, concierge] }
+        id: { type: [string, "null"] }
+        name: { type: [string, "null"] }
+    ReferralStep:
+      type: object
+      required: [milestone_id, status, care_state]
+      properties:
+        milestone_id: { type: string }
+        status: { type: string, enum: [pending, scheduled, in_progress, completed, blocked, cancelled] }
+        care_state: { $ref: "#/components/schemas/CareState" }
+        scheduled_at: { type: [string, "null"], format: date-time }
+        completed_at: { type: [string, "null"], format: date-time }
+        depends_on_milestone_id: { type: [string, "null"] }
+    ReferralHistoryEntry:
+      type: object
+      required: [action, actor_type, status, recipient_status, at]
+      properties:
+        action:
+          type: string
+          enum: [created, customer_accepted, customer_declined, recipient_accepted, recipient_declined, cancelled, booked, booking_released, completed, records_shared]
+        actor_type: { type: string, enum: [customer, provider, facility, concierge, system] }
+        status: { $ref: "#/components/schemas/ReferralStatus" }
+        recipient_status: { $ref: "#/components/schemas/RecipientStatus" }
+        reason: { type: [string, "null"] }
+        at: { type: string, format: date-time }
+    Referral:
+      type: object
+      required: [id, journey_id, user_id, referrer, recipient, service_category, status, recipient_status, shared_grant_ids, allowed_actions, created_at, updated_at]
+      properties:
+        id: { $ref: "./_shared/components.yaml#/components/schemas/Id" }
+        journey_id: { type: string }
+        user_id: { type: string }
+        source_milestone_id: { type: [string, "null"] }
+        referrer: { $ref: "#/components/schemas/OrgRef" }
+        recipient: { $ref: "#/components/schemas/OrgRef" }
+        service_category: { $ref: "#/components/schemas/ReferralCategory" }
+        note: { type: [string, "null"] }
+        status: { $ref: "#/components/schemas/ReferralStatus" }
+        recipient_status: { $ref: "#/components/schemas/RecipientStatus" }
+        appointment_id: { type: [string, "null"] }
+        shared_grant_ids: { type: array, items: { type: string }, description: Records grants (profile-service) linked by the customer; visible to the customer and the recipient. }
+        step: { oneOf: [{ $ref: "#/components/schemas/ReferralStep" }, { type: "null" }] }
+        allowed_actions:
+          type: array
+          description: What the caller may do now.
+          items: { type: string, enum: [customer_decision, recipient_decision, cancel, share] }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        history:
+          type: [array, "null"]
+          description: Audit trail (on getReferral only).
+          items: { $ref: "#/components/schemas/ReferralHistoryEntry" }
+    ReferralList:
+      type: object
+      required: [data, page]
+      properties:
+        data: { type: array, items: { $ref: "#/components/schemas/Referral" } }
+        page: { $ref: "./_shared/components.yaml#/components/schemas/PageMeta" }
+    ReferralSummary:
+      type: object
+      required: [incoming_needs_action, incoming_open, outgoing_awaiting_customer, outgoing_open, follow_ups_due]
+      properties:
+        incoming_needs_action: { type: integer, description: Incoming referrals the practice has not answered. }
+        incoming_open: { type: integer }
+        outgoing_awaiting_customer: { type: integer }
+        outgoing_open: { type: integer }
+        follow_ups_due: { type: integer, description: Follow-up steps not yet booked in active journeys this practice delivered a step of. }
+    CustomerDecision:
+      type: object
+      additionalProperties: false
+      required: [decision]
+      properties:
+        decision: { type: string, enum: [accept, decline] }
+    RecipientDecision:
+      type: object
+      additionalProperties: false
+      required: [decision]
+      properties:
+        decision: { type: string, enum: [accept, decline] }
+        reason: { $ref: "#/components/schemas/DeclineReason" }
+    ReferralCancel:
+      type: object
+      additionalProperties: false
+      properties:
+        reason: { $ref: "#/components/schemas/DeclineReason" }
+    ReferralShare:
+      type: object
+      additionalProperties: false
+      required: [grant_id]
+      properties:
+        grant_id: { $ref: "./_shared/components.yaml#/components/schemas/Id" }

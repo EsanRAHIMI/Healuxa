@@ -39,7 +39,7 @@
         "journey_id": { "$ref": "common.schema.json#/$defs/Ulid" },
         "user_id": { "$ref": "common.schema.json#/$defs/Ulid" },
         "milestone_count": { "type": "integer", "minimum": 0 },
-        "reason": { "type": "string", "enum": ["assessment", "reassessment", "outcome", "manual", "ai_recommendation"] }
+        "reason": { "type": "string", "enum": ["assessment", "reassessment", "outcome", "manual", "ai_recommendation", "referral"] }
       }
     },
     "JourneyMilestoneCompleted": {
@@ -123,6 +123,74 @@
         "completed_at": { "$ref": "common.schema.json#/$defs/Timestamp" },
         "outcome_score": { "$ref": "common.schema.json#/$defs/Score01" },
         "realized_ltv": { "$ref": "common.schema.json#/$defs/Money" }
+      }
+    },
+    "JourneyReferralCreated": {
+      "title": "JourneyReferralCreated",
+      "description": "payload of journey.referral_created (v1): a practice or coordinator referred the customer to another provider or facility for one step. Ids and codes only, never the referral note.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["referral_id", "journey_id", "user_id", "referrer_type", "referred_by", "recipient_type", "recipient_id", "service_category", "status", "recipient_status", "created_at"],
+      "properties": {
+        "referral_id": { "$ref": "common.schema.json#/$defs/Ulid" },
+        "journey_id": { "$ref": "common.schema.json#/$defs/Ulid" },
+        "user_id": { "$ref": "common.schema.json#/$defs/Ulid" },
+        "milestone_id": { "$ref": "common.schema.json#/$defs/Ulid" },
+        "referrer_type": { "type": "string", "enum": ["provider", "facility", "concierge"] },
+        "referrer_id": { "$ref": "common.schema.json#/$defs/Ulid" },
+        "referred_by": { "$ref": "common.schema.json#/$defs/Ulid" },
+        "recipient_type": { "type": "string", "enum": ["provider", "facility"] },
+        "recipient_id": { "$ref": "common.schema.json#/$defs/Ulid" },
+        "service_category": { "type": "string", "enum": ["lab", "imaging", "specialist", "treatment", "follow_up"] },
+        "status": { "type": "string", "enum": ["pending", "accepted", "declined", "rejected", "cancelled", "booked", "completed"] },
+        "recipient_status": { "type": "string", "enum": ["pending", "accepted", "declined"] },
+        "appointment_id": { "$ref": "common.schema.json#/$defs/Ulid" },
+        "source_milestone_id": { "$ref": "common.schema.json#/$defs/Ulid" },
+        "created_at": { "$ref": "common.schema.json#/$defs/Timestamp" }
+      }
+    },
+    "JourneyReferralStatusChanged": {
+      "title": "JourneyReferralStatusChanged",
+      "description": "payload of journey.referral_status_changed (v1): one audited change of a referral (a decision, its booking, completion, or records shared).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["referral_id", "journey_id", "user_id", "referrer_type", "referred_by", "recipient_type", "recipient_id", "service_category", "status", "recipient_status", "action", "actor_type", "changed_at"],
+      "properties": {
+        "referral_id": { "$ref": "common.schema.json#/$defs/Ulid" },
+        "journey_id": { "$ref": "common.schema.json#/$defs/Ulid" },
+        "user_id": { "$ref": "common.schema.json#/$defs/Ulid" },
+        "milestone_id": { "$ref": "common.schema.json#/$defs/Ulid" },
+        "referrer_type": { "type": "string", "enum": ["provider", "facility", "concierge"] },
+        "referrer_id": { "$ref": "common.schema.json#/$defs/Ulid" },
+        "referred_by": { "$ref": "common.schema.json#/$defs/Ulid" },
+        "recipient_type": { "type": "string", "enum": ["provider", "facility"] },
+        "recipient_id": { "$ref": "common.schema.json#/$defs/Ulid" },
+        "service_category": { "type": "string", "enum": ["lab", "imaging", "specialist", "treatment", "follow_up"] },
+        "status": { "type": "string", "enum": ["pending", "accepted", "declined", "rejected", "cancelled", "booked", "completed"] },
+        "recipient_status": { "type": "string", "enum": ["pending", "accepted", "declined"] },
+        "appointment_id": { "$ref": "common.schema.json#/$defs/Ulid" },
+        "action": { "type": "string", "enum": ["customer_accepted", "customer_declined", "recipient_accepted", "recipient_declined", "cancelled", "booked", "booking_released", "completed", "records_shared"] },
+        "actor_type": { "type": "string", "enum": ["customer", "provider", "facility", "concierge", "system"] },
+        "reason": { "type": "string", "enum": ["no_capacity", "not_offered", "customer_preference", "other"] },
+        "changed_at": { "$ref": "common.schema.json#/$defs/Timestamp" }
+      }
+    },
+    "JourneyMilestoneUnlocked": {
+      "title": "JourneyMilestoneUnlocked",
+      "description": "payload of journey.milestone_unlocked (v1): a step waiting for another step became bookable because that step completed.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["journey_id", "user_id", "milestone_id", "depends_on_milestone_id", "unlocked_at"],
+      "properties": {
+        "journey_id": { "$ref": "common.schema.json#/$defs/Ulid" },
+        "user_id": { "$ref": "common.schema.json#/$defs/Ulid" },
+        "milestone_id": { "$ref": "common.schema.json#/$defs/Ulid" },
+        "depends_on_milestone_id": { "$ref": "common.schema.json#/$defs/Ulid" },
+        "unlocked_at": { "$ref": "common.schema.json#/$defs/Timestamp" },
+        "referral_id": { "$ref": "common.schema.json#/$defs/Ulid" },
+        "recipient_type": { "type": "string", "enum": ["provider", "facility"] },
+        "recipient_id": { "$ref": "common.schema.json#/$defs/Ulid" },
+        "service_category": { "type": "string", "enum": ["lab", "imaging", "specialist", "treatment", "follow_up"] }
       }
     }
   }

@@ -6,6 +6,7 @@ import { AppointmentRow } from "@/components/booking/AppointmentRow";
 import { Breakdown, Panel, Stat, StatRow } from "@/components/dashboard/parts";
 import { ServiceError, settle } from "@/components/domain/ServiceError";
 import { LiveRefresh } from "@/components/live/LiveRefresh";
+import { ReferralsPanel } from "@/components/portal/Referrals";
 import { userApi } from "@/lib/api";
 import { getT } from "@/lib/i18n";
 
@@ -25,7 +26,17 @@ const SEGMENTS = [
  * schedule, and a 30-day performance report. Figures come from appointment-service
  * (`/appointments/summary`), which applies the caller's calendar access rules.
  */
-export async function PracticeDashboard({ scope, locale, calendarHref }: { scope: { provider_id?: string; facility_id?: string }; locale: Locale; calendarHref: string }) {
+export async function PracticeDashboard({
+  scope,
+  locale,
+  calendarHref,
+  referralsHref,
+}: {
+  scope: { provider_id?: string; facility_id?: string };
+  locale: Locale;
+  calendarHref: string;
+  referralsHref: string;
+}) {
   const t = getT(locale);
   const api = await userApi();
   const now = new Date();
@@ -97,6 +108,8 @@ export async function PracticeDashboard({ scope, locale, calendarHref }: { scope
           )}
         </Panel>
       </div>
+
+      <ReferralsPanel scope={scope} locale={locale} href={referralsHref} />
 
       <Panel id="report" title={`${t("dash.practice.byStatus")} — ${t("dash.practice.last30")}`}>
         <div className="grid gap-6 md:grid-cols-[2fr_1fr] md:items-end">

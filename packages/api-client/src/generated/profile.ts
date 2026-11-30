@@ -139,6 +139,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/internal/record-grants/{grant_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Who owns a records grant, whom it names and whether it is active (service-to-service)
+         * @description Consumed by transformation-engine before it links a grant to a referral. Returns facts only, never record titles or contents. Mesh-internal; requires a service token (`service` permission).
+         */
+        get: operations["getRecordGrantFacts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/shared-records": {
         parameters: {
             query?: never;
@@ -768,6 +788,39 @@ export interface operations {
                     };
                 };
             };
+        };
+    };
+    getRecordGrantFacts: {
+        parameters: {
+            query: {
+                tenant_id: string;
+            };
+            header?: never;
+            path: {
+                grant_id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: components["schemas"]["Id"];
+                        user_id: components["schemas"]["Id"];
+                        grantee_type: components["schemas"]["GranteeType"];
+                        grantee_id: components["schemas"]["Id"];
+                        status: components["schemas"]["GrantStatus"];
+                        record_count: number;
+                    };
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
         };
     };
     listSharedRecords: {

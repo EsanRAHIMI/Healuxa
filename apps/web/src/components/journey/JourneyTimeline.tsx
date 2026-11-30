@@ -10,12 +10,14 @@ import { Badge, ButtonLink, Card } from "@/components/ui/primitives";
 import { getT } from "@/lib/i18n";
 import { BOOKABLE_STEPS, phaseLabel, stepLabel } from "@/lib/journey";
 
-const STEP_TONE = { pending: "warning", scheduled: "info", in_progress: "info", completed: "success", blocked: "neutral" } as const;
+// Badge per coordination state (one vocabulary across providers: see CareState in the contract).
+const CARE_TONE = { planned: "warning", locked: "neutral", referred: "accent", booked: "info", done: "success", cancelled: "neutral" } as const;
 const PHASE_TONE = { pending: "neutral", in_progress: "primary", completed: "success" } as const;
 
 /** Where a step sends the customer: the intake form, or the catalogue filtered to the step's category. */
 export function stepHref(locale: Locale, step: JourneyMilestone): string | null {
   if (step.code === "intake_assessment") return `/${locale}/journey/intake`;
+  if (step.code === "referral") return null; // booked from its referral card, with the named practice
   if (step.code && BOOKABLE_STEPS.includes(step.code) && step.service_category) {
     return `/${locale}/services?category=${encodeURIComponent(step.service_category)}&milestone=${step.id}`;
   }
@@ -61,13 +63,15 @@ function StepActions({ journey, step, locale }: { journey: Journey; step: Journe
   );
 }
 
-function Step({ journey, step, current, updating, locale }: { journey: Journey; step: JourneyMilestone; current: boolean; updating: boolean; locale: Locale }) {
+function Step({ journey, step, current, updating, steps, locale }: { journey: Journey; step: JourneyMilestone; current: boolean; updating: boolean; steps: JourneyMilestone[]; locale: Locale }) {
   const t = getT(locale);
-  const status = (step.status ?? "pending") as keyof typeof STEP_TONE;
+  const status = step.status ?? "pending";
+  const care = (step.care_state ?? "planned") as keyof typeof CARE_TONE;
   const done = status === "completed";
   const code = step.code ?? "other";
+  const dependency = step.depends_on_milestone_id ? steps.find((s) => s.id === step.depends_on_milestone_id) : undefined;
   return (
-    <li className="flex gap-3 py-4 first:pt-0 last:pb-0" data-testid="journey-step" data-code={code} data-status={status}>
+    <li className="flex gap-3 py-4 first:pt-0 last:pb-0" data-testid="journey-step" data-code={code} data-status={status} data-care={care}>
       <span
         aria-hidden="true"
         className={cn(
@@ -79,9 +83,11 @@ function Step({ journey, step, current, updating, locale }: { journey: Journey; 
       </span>
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h4 className={cn("text-base font-medium", !current && !done && "text-text-muted")}>{stepLabel(t, step)}</h4>
-          {current || status !== "pending" ? <Badge tone={STEP_TONE[status] ?? "neutral"}>{t(`journey.stepStatus.${status in STEP_TONE ? status : "pending"}`)}</Badge> : null}
+          <h4 className={cn("text-base font-medium", !current && !done && "text-text-muted", care === "cancelled" && "line-through")}>{stepLabel(t, step)}</h4>
+          {current || care !== "planned" ? <Badge tone={CARE_TONE[care] ?? "neutral"}>{t(`journey.careState.${care in CARE_TONE ? care : "planned"}`)}</Badge> : null}
         </div>
+        {step.party_name && code !== "referral" ? <p className="mt-1 text-sm text-text-muted">{t("journey.with", { name: step.party_name })}</p> : null}
+        {care === "locked" && dependency ? <p className="mt-1 text-sm text-text-muted">{t("journey.waitsFor", { step: stepLabel(t, dependency) })}</p> : null}
         {done ? (
           step.completed_at ? <p className="mt-1 text-sm text-text-muted">{t("journey.completedOn", { date: formatDate(step.completed_at, locale) })}</p> : null
         ) : status === "scheduled" ? (
@@ -94,6 +100,12 @@ function Step({ journey, step, current, updating, locale }: { journey: Journey; 
                 {t("journey.viewAppointment")}
               </ButtonLink>
             ) : null}
+          </div>
+        ) : care === "cancelled" || care === "locked" ? null : code === "referral" ? (
+          <div className="mt-2">
+            <ButtonLink href={`#referral-${step.referral_id}`} variant="secondary" size="sm" data-testid="step-referral-link">
+              {t("journey.reviewReferral")}
+            </ButtonLink>
           </div>
         ) : (
           <>
@@ -109,6 +121,7 @@ function Step({ journey, step, current, updating, locale }: { journey: Journey; 
 /** The plan as an ordered timeline: four stages, each with its steps and the action each step needs. */
 export function JourneyTimeline({ journey, phases, updating, locale }: { journey: Journey; phases: RoadmapPhase[]; updating: boolean; locale: Locale }) {
   const t = getT(locale);
+  const allSteps = phases.flatMap((p) => p.milestones);
   return (
     <ol className="space-y-5" data-testid="journey-timeline">
       {phases.map((phase, index) => {
@@ -126,7 +139,7 @@ export function JourneyTimeline({ journey, phases, updating, locale }: { journey
             {status === "pending" ? <p className="mb-4 text-sm text-text-muted">{t("journey.laterStage")}</p> : null}
             <ul className="divide-y divide-border">
               {phase.milestones.map((step) => (
-                <Step key={step.id} journey={journey} step={step} current={current} updating={updating} locale={locale} />
+                <Step key={step.id} journey={journey} step={step} current={current} updating={updating} steps={allSteps} locale={locale} />
               ))}
             </ul>
           </Card>

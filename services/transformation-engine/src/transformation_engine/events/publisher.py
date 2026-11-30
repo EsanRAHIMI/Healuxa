@@ -15,6 +15,9 @@ TRANSFORMATION_EVENTS = {
     "journey.milestone_completed",
     "journey.phase_completed",
     "journey.reassessment_due",
+    "journey.referral_created",
+    "journey.referral_status_changed",
+    "journey.milestone_unlocked",
 }
 
 SCHEMA_REFS = {
@@ -23,6 +26,9 @@ SCHEMA_REFS = {
     "journey.phase_completed": "https://contracts.healuxa.com/events/journey.schema.json#/$defs/JourneyPhaseCompleted",
     "journey.milestone_completed": "https://contracts.healuxa.com/events/journey.schema.json#/$defs/JourneyMilestoneCompleted",
     "journey.reassessment_due": "https://contracts.healuxa.com/events/journey.schema.json#/$defs/JourneyReassessmentDue",
+    "journey.referral_created": "https://contracts.healuxa.com/events/journey.schema.json#/$defs/JourneyReferralCreated",
+    "journey.referral_status_changed": "https://contracts.healuxa.com/events/journey.schema.json#/$defs/JourneyReferralStatusChanged",
+    "journey.milestone_unlocked": "https://contracts.healuxa.com/events/journey.schema.json#/$defs/JourneyMilestoneUnlocked",
 }
 
 

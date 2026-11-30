@@ -11,6 +11,7 @@ from healuxa_py_common.observability.metrics import metrics_payload
 from healuxa_py_common.observability.tracing import TraceMiddleware, configure_logging, get_trace_id
 
 from profile_service.api.profiles import router as profiles_router
+from profile_service.api.internal import router as internal_router
 from profile_service.api.records import close_directory
 from profile_service.api.records import router as records_router
 from profile_service.config import settings
@@ -52,6 +53,7 @@ def create_app() -> FastAPI:
     app.add_middleware(TraceMiddleware)
     app.include_router(profiles_router)
     app.include_router(records_router)
+    app.include_router(internal_router)
 
     @app.exception_handler(ApiError)
     async def handle_api_error(request: Request, exc: ApiError) -> JSONResponse:

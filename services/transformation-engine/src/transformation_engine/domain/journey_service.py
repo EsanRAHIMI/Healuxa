@@ -26,7 +26,9 @@ from transformation_engine.domain.schemas import (
     RoadmapPhase,
 )
 from transformation_engine.domain import progress
-from transformation_engine.domain.plan_templates import ACTION_FOR_STEP, build_plan
+from transformation_engine.domain.plan_templates import ACTION_FOR_STEP, STEP_REFERRAL, build_plan
+from transformation_engine.domain.referral_rules import care_state
+from transformation_engine.domain.referrals import referral_statuses
 from transformation_engine.domain.security import utcnow
 from transformation_engine.events.publisher import event_publisher
 from transformation_engine.infra.models import (
@@ -57,7 +59,7 @@ def _journey_to_schema(row: JourneyModel) -> Journey:
     )
 
 
-def _milestone_to_schema(row: MilestoneModel) -> Milestone:
+def _milestone_to_schema(row: MilestoneModel, referral_status: str | None = None) -> Milestone:
     return Milestone(
         id=row.id,
         title=row.title,
@@ -71,6 +73,13 @@ def _milestone_to_schema(row: MilestoneModel) -> Milestone:
         appointment_id=row.appointment_id,
         scheduled_at=row.scheduled_at.isoformat() if row.scheduled_at else None,
         completed_at=row.completed_at.isoformat() if row.completed_at else None,
+        care_state=care_state(row.status, referral_status),  # type: ignore[arg-type]
+        provider_id=row.provider_id,
+        facility_id=row.facility_id,
+        party_name=row.party_name,
+        depends_on_milestone_id=row.depends_on_milestone_id,
+        referral_id=row.referral_id,
+        unlocked_at=row.unlocked_at.isoformat() if row.unlocked_at else None,
     )
 
 
@@ -276,9 +285,12 @@ class JourneyService:
         _ensure_access(journey, principal)
 
         steps: dict[str, list[Milestone]] = {}
+        referrals = await referral_statuses(db, journey_id)
         for milestone in await progress.ordered_milestones(db, journey_id):
             if milestone.phase_id:
-                steps.setdefault(milestone.phase_id, []).append(_milestone_to_schema(milestone))
+                steps.setdefault(milestone.phase_id, []).append(
+                    _milestone_to_schema(milestone, referrals.get(milestone.referral_id or ""))
+                )
         phases = [
             RoadmapPhase(
                 id=phase.id,
@@ -325,7 +337,8 @@ class JourneyService:
         has_more = len(rows) > limit
         rows = rows[:limit]
 
-        data = [_milestone_to_schema(row) for row in rows]
+        referrals = await referral_statuses(db, journey_id)
+        data = [_milestone_to_schema(row, referrals.get(row.referral_id or "")) for row in rows]
         next_cursor = None
         if has_more and rows:
             last = rows[-1]
@@ -365,6 +378,21 @@ class JourneyService:
                 title="Conflict",
                 detail="Milestone already completed",
             )
+        if milestone.status in ("blocked", "cancelled"):
+            raise ApiError(
+                status=409,
+                code="conflict",
+                title="Conflict",
+                detail="This step is waiting for another step" if milestone.status == "blocked" else "This step was cancelled",
+            )
+        if milestone.referral_id:
+            # A referred step follows its booking with the receiving practice.
+            raise ApiError(
+                status=409,
+                code="conflict",
+                title="Conflict",
+                detail="A referred step is completed by its appointment",
+            )
 
         await progress.complete_milestone(
             db,
@@ -374,7 +402,7 @@ class JourneyService:
             actor=EventActor(type="user", id=principal.user_id),
         )
 
-        response = _milestone_to_schema(milestone)
+        response = _milestone_to_schema(milestone, None)
 
         if idempotency_key:
             await store_idempotent_response(
@@ -402,10 +430,30 @@ class JourneyService:
         phases = await progress.ordered_phases(db, journey_id)
         current = next((phase for phase in phases if phase.status == "in_progress"), None)
         if current is not None and journey.status not in TERMINAL_JOURNEY_STATUSES:
-            # Derived from step state on every read, so it can never drift from the roadmap.
+            # Derived from step state on every read, so it can never drift from the roadmap. A referral
+            # waiting for the customer's answer comes first, wherever its step sits in the plan.
+            referrals = await referral_statuses(db, journey_id)
             actions: list[NextAction] = []
-            for milestone in await progress.ordered_milestones(db, journey_id):
+            ordered = await progress.ordered_milestones(db, journey_id)
+            for milestone in ordered:
+                referral_status = referrals.get(milestone.referral_id or "")
+                if milestone.code == STEP_REFERRAL and referral_status == "pending" and milestone.status in ("pending", "blocked"):
+                    actions.append(
+                        NextAction(
+                            action_type="review_referral",
+                            priority="high",
+                            milestone_id=milestone.id,
+                            milestone_code=milestone.code,
+                            goal=milestone.goal,
+                            service_category=milestone.service_category,
+                            referral_id=milestone.referral_id,
+                            party_name=milestone.party_name,
+                        )
+                    )
+            for milestone in ordered:
                 if milestone.phase_id != current.id or milestone.status != "pending":
+                    continue
+                if milestone.code == STEP_REFERRAL and referrals.get(milestone.referral_id or "") != "accepted":
                     continue
                 actions.append(
                     NextAction(
@@ -416,6 +464,8 @@ class JourneyService:
                         milestone_code=milestone.code,
                         goal=milestone.goal,
                         service_category=milestone.service_category,
+                        referral_id=milestone.referral_id,
+                        party_name=milestone.party_name,
                     )
                 )
             return actions
@@ -446,7 +496,7 @@ class JourneyService:
         _ensure_access(journey, principal)
         if journey.status not in TERMINAL_JOURNEY_STATUSES:
             milestones = await progress.ordered_milestones(db, journey_id)
-            finished = bool(milestones) and all(m.status == "completed" for m in milestones)
+            finished = bool(milestones) and all(m.status in ("completed", "cancelled") for m in milestones)
             journey.status = "completed" if finished else "churned"
             await db.commit()
         return _journey_to_schema(journey)

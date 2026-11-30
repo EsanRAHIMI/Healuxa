@@ -46,9 +46,11 @@ STEP_CONSULTATION = "consultation"
 STEP_CARE = "care"
 STEP_FOLLOW_UP = "follow_up"
 STEP_REVIEW = "progress_review"
+# A step added by a referral to another provider or facility (``service_category`` is the referral's).
+STEP_REFERRAL = "referral"
 
 # Steps completed by a provider visit; the rest are completed by the customer or by an assessment.
-BOOKABLE_STEPS = frozenset({STEP_CONSULTATION, STEP_CARE, STEP_FOLLOW_UP})
+BOOKABLE_STEPS = frozenset({STEP_CONSULTATION, STEP_CARE, STEP_FOLLOW_UP, STEP_REFERRAL})
 
 ACTION_FOR_STEP: dict[str, str] = {
     STEP_INTAKE: "assess",
@@ -56,6 +58,7 @@ ACTION_FOR_STEP: dict[str, str] = {
     STEP_CARE: "book",
     STEP_FOLLOW_UP: "follow_up",
     STEP_REVIEW: "assess",
+    STEP_REFERRAL: "book",
 }
 
 

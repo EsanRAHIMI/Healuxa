@@ -104,6 +104,14 @@ export type Roadmap = T["Roadmap"];
 export type RoadmapPhase = T["RoadmapPhase"];
 export type JourneyMilestone = T["Milestone"];
 export type JourneyNextAction = T["NextAction"];
+export type CareState = T["CareState"];
+export type Referral = T["Referral"];
+export type ReferralList = T["ReferralList"];
+export type ReferralCreate = T["ReferralCreate"];
+export type ReferralCategory = T["ReferralCategory"];
+export type ReferralStatus = T["ReferralStatus"];
+export type ReferralSummary = T["ReferralSummary"];
+export type ReferralHistoryEntry = T["ReferralHistoryEntry"];
 
 type R = ProfileComponents["schemas"];
 

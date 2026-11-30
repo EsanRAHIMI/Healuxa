@@ -35,6 +35,7 @@ import type {
   Provider,
   ProviderSearch,
   RegisterRequest,
+  Referral,
   Roadmap,
   ServiceOffering,
   ServiceSearch,
@@ -168,6 +169,10 @@ export interface JourneysApi {
   completeMilestone(token: string, journeyId: string, milestoneId: string, idempotencyKey: string): Promise<Milestone>;
   /** transformation: closeJourney — ends the journey so a new one can be started (idempotent) */
   close(token: string, journeyId: string): Promise<Journey>;
+  /** transformation: listReferrals (view=customer) — the customer's referrals for one journey */
+  referrals(token: string, journeyId: string): Promise<{ data: Referral[] }>;
+  /** transformation: decideReferralAsCustomer — accept or decline (409 when already answered) */
+  decideReferral(token: string, referralId: string, decision: 'accept' | 'decline', idempotencyKey: string): Promise<Referral>;
 }
 
 /** assessment-service: only the non-clinical `intake` preferences form is used by the app. */
@@ -361,6 +366,15 @@ export function createApiClient(opts: ApiClientOptions): ApiClient {
         headers: { 'Idempotency-Key': key },
       }),
     close: (accessToken, journeyId) => request(f, JO, `/v1/journeys/${enc(journeyId)}/close`, { method: 'POST', accessToken }),
+    referrals: (accessToken, journeyId) =>
+      request(f, JO, `/v1/referrals?view=customer&journey_id=${enc(journeyId)}&limit=50`, { accessToken }),
+    decideReferral: (accessToken, referralId, decision, key) =>
+      request(f, JO, `/v1/referrals/${enc(referralId)}/customer-decision`, {
+        method: 'POST',
+        accessToken,
+        body: { decision },
+        headers: { 'Idempotency-Key': key },
+      }),
   };
 
   const assessments: AssessmentsApi = {

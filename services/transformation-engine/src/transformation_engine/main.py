@@ -12,6 +12,9 @@ from healuxa_py_common.observability.tracing import TraceMiddleware, configure_l
 from sqlalchemy import text
 
 from transformation_engine.api.journeys import router as journeys_router
+from transformation_engine.api.referrals import router as referrals_router
+from transformation_engine.clients.organisations import close_directory
+from transformation_engine.clients.records import close_grant_directory
 from transformation_engine.config import settings
 from transformation_engine.consumers.appointment_events import build_consumer as build_appointment_consumer
 from transformation_engine.consumers.assessment_completed import build_consumer
@@ -34,6 +37,8 @@ async def lifespan(app: FastAPI):
     finally:
         if runtime is not None:
             await runtime.stop()
+        await close_directory()
+        await close_grant_directory()
         await engine.dispose()
 
 
@@ -46,6 +51,7 @@ def create_app() -> FastAPI:
     )
     app.add_middleware(TraceMiddleware)
     app.include_router(journeys_router)
+    app.include_router(referrals_router)
 
     @app.exception_handler(ApiError)
     async def handle_api_error(request: Request, exc: ApiError) -> JSONResponse:
