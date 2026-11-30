@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, Response
+from healuxa_py_common.config import PRODUCTION_ENVS
 from healuxa_py_common.errors import ApiError, error_response
 from healuxa_py_common.events.outbox_mongo import OUTBOX_COLLECTION, MongoOutboxStore
 from healuxa_py_common.events.runtime import EventRuntime
@@ -17,13 +18,28 @@ from profile_service.api.records import router as records_router
 from profile_service.config import settings
 from profile_service.consumers.user_deleted import build_consumer as build_user_deleted_consumer
 from profile_service.domain.records import purge_pending_blobs
+from profile_service.infra.crypto import EncryptionUnavailable, RecordCipher
 from profile_service.infra.mongo import close_client, ensure_indexes, get_database, ping_database
 from profile_service.infra.storage import GridFSRecordStore
+
+
+def _records_key_ok() -> bool:
+    try:
+        RecordCipher.from_settings(
+            key=settings.records_encryption_key, key_id=settings.records_key_id, retired_keys=settings.records_retired_keys
+        )
+    except EncryptionUnavailable:
+        return False
+    return True
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     configure_logging(settings.service_name, settings.log_level)
+    records_key_ok = _records_key_ok()
+    if not records_key_ok and settings.app_env.lower() in PRODUCTION_ENVS:
+        # Refuse to start rather than run with medical records silently switched off.
+        raise RuntimeError("RECORDS_ENCRYPTION_KEY is missing or invalid (base64 of exactly 32 bytes)")
     runtime: EventRuntime | None = None
     if settings.mongodb_uri:
         await ensure_indexes()
@@ -89,7 +105,7 @@ def create_app() -> FastAPI:
                 content={"status": "not_ready", "detail": str(exc)},
             )
         pending = await MongoOutboxStore(get_database()[OUTBOX_COLLECTION]).pending_count()
-        return {"status": "ready", "outbox_pending": pending}
+        return {"status": "ready", "outbox_pending": pending, "records": "available" if _records_key_ok() else "unavailable"}
 
     @app.get("/metrics")
     async def metrics() -> Response:
