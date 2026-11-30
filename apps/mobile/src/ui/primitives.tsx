@@ -26,11 +26,12 @@ import { type Theme, useTheme } from '../theme';
 /** Cap Dynamic Type growth where layouts would otherwise break; still allows 2x. */
 const MAX_SCALE = 2;
 
-type Variant = 'title' | 'heading' | 'body' | 'small' | 'caption' | 'label';
+type Variant = 'display' | 'title' | 'heading' | 'body' | 'small' | 'caption' | 'label';
 
 export function AppText({ variant = 'body', muted, style, ...rest }: TextProps & { variant?: Variant; muted?: boolean }) {
   const theme = useTheme();
   const size: Record<Variant, number> = {
+    display: theme.font.display,
     title: theme.font.title,
     heading: theme.font.heading,
     body: theme.font.body,
@@ -41,13 +42,21 @@ export function AppText({ variant = 'body', muted, style, ...rest }: TextProps &
   return (
     <Text
       maxFontSizeMultiplier={MAX_SCALE}
-      accessibilityRole={variant === 'title' || variant === 'heading' ? 'header' : undefined}
+      accessibilityRole={variant === 'display' || variant === 'title' || variant === 'heading' ? 'header' : undefined}
       style={[
         {
           color: muted ? theme.color.textMuted : theme.color.text,
           fontSize: size[variant],
-          lineHeight: Math.round(size[variant] * 1.4),
-          fontWeight: variant === 'title' ? '700' : variant === 'heading' || variant === 'label' ? '600' : '400',
+          lineHeight: Math.round(size[variant] * (variant === 'display' || variant === 'title' ? 1.2 : 1.4)),
+          fontFamily: variant === 'display' || variant === 'title' ? theme.displayFamily : undefined,
+          fontWeight:
+            variant === 'display' || variant === 'title'
+              ? theme.displayFamily
+                ? '400'
+                : '700'
+              : variant === 'heading' || variant === 'label'
+                ? '600'
+                : '400',
           textAlign: 'auto',
           writingDirection: I18nManager.isRTL ? 'rtl' : 'ltr',
         },
@@ -93,6 +102,14 @@ export function Screen({
   return <SafeAreaView edges={edges} style={{ flex: 1, backgroundColor: theme.color.background }}>{content}</SafeAreaView>;
 }
 
+/**
+ * Button hierarchy (matches web): primary = Deep Botanical fill; secondary = Soft Nude fill;
+ * ai = Electric Emerald fill (AI / interactive); special = Neon Lime fill (rare, high priority);
+ * tertiary = outline; danger = outlined destructive; link = text only. Labels on emerald, lime and
+ * nude are always Deep Botanical. Never place `ai` and `special` side by side.
+ */
+export type ButtonKind = 'primary' | 'secondary' | 'ai' | 'special' | 'tertiary' | 'danger' | 'link';
+
 export function Button({
   label,
   onPress,
@@ -105,7 +122,7 @@ export function Button({
 }: {
   label: string;
   onPress: PressableProps['onPress'];
-  kind?: 'primary' | 'secondary' | 'danger' | 'link';
+  kind?: ButtonKind;
   disabled?: boolean;
   busy?: boolean;
   accessibilityHint?: string;
@@ -113,8 +130,14 @@ export function Button({
   icon?: keyof typeof Ionicons.glyphMap;
 }) {
   const theme = useTheme();
-  const fg =
-    kind === 'primary' ? theme.color.onAccent : kind === 'danger' ? theme.color.danger : theme.color.accent;
+  const c = theme.color;
+  const fill: Partial<Record<ButtonKind, [bg: string, fg: string]>> = {
+    primary: [c.accent, c.onAccent],
+    secondary: [c.secondary, c.onSecondary],
+    ai: [c.ai, c.onAi],
+    special: [c.special, c.onSpecial],
+  };
+  const fg = fill[kind]?.[1] ?? (kind === 'danger' ? c.danger : c.accent);
   return (
     <Pressable
       testID={testID}
@@ -127,21 +150,24 @@ export function Button({
       style={({ pressed }) => [
         {
           minHeight: 48,
-          borderRadius: theme.radius.md,
-          paddingHorizontal: theme.space(5),
+          borderRadius: theme.radius.pill,
+          paddingHorizontal: theme.space(6),
           paddingVertical: theme.space(3),
           alignItems: 'center',
           justifyContent: 'center',
           flexDirection: 'row',
           gap: theme.space(2),
-          opacity: disabled ? 0.5 : pressed ? 0.85 : 1,
+          opacity: disabled ? 0.5 : 1,
+          transform: [{ scale: pressed ? 0.98 : 1 }],
         },
-        kind === 'primary' && { backgroundColor: theme.color.accent },
-        (kind === 'secondary' || kind === 'danger') && {
-          borderWidth: StyleSheet.hairlineWidth * 2,
-          borderColor: kind === 'danger' ? theme.color.danger : theme.color.accent,
+        fill[kind] && { backgroundColor: fill[kind]![0] },
+        pressed && fill[kind] && { opacity: 0.88 },
+        (kind === 'tertiary' || kind === 'danger') && {
+          borderWidth: 1.5,
+          borderColor: kind === 'danger' ? c.danger : c.accent,
+          backgroundColor: pressed ? c.surfaceAlt : 'transparent',
         },
-        kind === 'link' && { minHeight: 44, paddingHorizontal: theme.space(1) },
+        kind === 'link' && { minHeight: 44, paddingHorizontal: theme.space(1), opacity: pressed ? 0.7 : 1 },
       ]}
     >
       {busy ? <ActivityIndicator color={fg} /> : icon ? <Ionicons name={icon} size={18} color={fg} /> : null}
@@ -167,9 +193,9 @@ export const TextField = forwardRef<
           flexDirection: 'row',
           alignItems: 'center',
           borderWidth: 1,
-          borderColor: error ? theme.color.danger : theme.color.border,
+          borderColor: error ? theme.color.danger : theme.color.borderStrong,
           borderRadius: theme.radius.md,
-          backgroundColor: theme.color.surface,
+          backgroundColor: theme.color.surfaceRaised,
         }}
       >
         <TextInput
@@ -215,17 +241,19 @@ export const TextField = forwardRef<
   );
 });
 
-export function Card({ children, style, ...rest }: ViewProps & { children: ReactNode }) {
+/** Surface for grouped content. `nude` and `peach` are warm feature zones. */
+export function Card({ children, style, tone = 'default', ...rest }: ViewProps & { children: ReactNode; tone?: 'default' | 'nude' | 'peach' }) {
   const theme = useTheme();
+  const bg = tone === 'nude' ? theme.color.nude : tone === 'peach' ? theme.color.peach : theme.color.surface;
   return (
     <View
       style={[
         {
-          backgroundColor: theme.color.surface,
+          backgroundColor: bg,
           borderRadius: theme.radius.lg,
           borderWidth: StyleSheet.hairlineWidth,
-          borderColor: theme.color.border,
-          padding: theme.space(4),
+          borderColor: tone === 'default' ? theme.color.border : bg,
+          padding: theme.space(5),
           gap: theme.space(2),
         },
         style,
@@ -306,7 +334,7 @@ export function Chip({
         paddingHorizontal: theme.space(3),
         borderRadius: theme.radius.pill,
         justifyContent: 'center',
-        backgroundColor: selected ? theme.color.accent : theme.color.surfaceAlt,
+        backgroundColor: selected ? theme.color.accent : theme.color.nude,
       }}
     >
       <AppText variant="small" style={{ color: selected ? theme.color.onAccent : theme.color.text }}>

@@ -24,7 +24,7 @@ export function MainNav({ items, label }: { items: NavItem[]; label: string }) {
   const pathname = usePathname() ?? "";
   return (
     <nav aria-label={label}>
-      <ul className="hx-container flex gap-1 overflow-x-auto text-sm md:gap-2">
+      <ul className="hx-container flex gap-1 overflow-x-auto py-1.5 text-sm">
         {items.map((item) => {
           const current = isCurrent(pathname, item);
           return (
@@ -33,10 +33,11 @@ export function MainNav({ items, label }: { items: NavItem[]; label: string }) {
                 href={item.href}
                 aria-current={current ? "page" : undefined}
                 className={cn(
-                  "inline-flex min-h-11 items-center border-b-2 px-2.5 no-underline transition-colors",
-                  current ? "border-primary font-semibold text-text" : "border-transparent text-text-muted hover:text-text",
+                  "relative inline-flex min-h-10 items-center gap-2 rounded-full px-3.5 no-underline transition-colors duration-[var(--hx-duration-fast)] hover:no-underline",
+                  current ? "bg-primary-soft font-semibold text-on-primary-soft" : "text-text-muted hover:bg-surface-muted hover:text-text",
                 )}
               >
+                {current ? <span aria-hidden="true" className="size-1.5 rounded-full bg-[var(--hx-nav-active-indicator)]" /> : null}
                 {item.label}
               </Link>
             </li>
@@ -51,7 +52,7 @@ export function MainNav({ items, label }: { items: NavItem[]; label: string }) {
 export function BottomNav({ items, label }: { items: (NavItem & { icon: "home" | "journey" | "search" | "calendar" | "chat" })[]; label: string }) {
   const pathname = usePathname() ?? "";
   return (
-    <nav aria-label={label} className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden" data-testid="bottom-nav">
+    <nav aria-label={label} className="hx-glass fixed inset-x-0 bottom-0 z-30 border-t pb-[env(safe-area-inset-bottom)] md:hidden" data-testid="bottom-nav">
       <ul className="grid grid-cols-5">
         {items.map((item) => {
           const current = isCurrent(pathname, item);
@@ -60,9 +61,16 @@ export function BottomNav({ items, label }: { items: (NavItem & { icon: "home" |
               <Link
                 href={item.href}
                 aria-current={current ? "page" : undefined}
-                className={cn("flex min-h-14 flex-col items-center justify-center gap-0.5 px-1 text-[0.6875rem] leading-tight no-underline", current ? "font-semibold text-primary" : "text-text-muted")}
+                className={cn("flex min-h-15 flex-col items-center justify-center gap-1 px-1 text-[0.6875rem] leading-tight no-underline", current ? "font-semibold text-text" : "text-text-muted")}
               >
-                <Icon name={item.icon} />
+                <span
+                  className={cn(
+                    "flex h-7 w-12 items-center justify-center rounded-full transition-colors duration-[var(--hx-duration-fast)]",
+                    current && "bg-[var(--hx-nav-active-bg)] text-[var(--hx-nav-active-fg)]",
+                  )}
+                >
+                  <Icon name={item.icon} />
+                </span>
                 <span className="max-w-full truncate">{item.label}</span>
               </Link>
             </li>

@@ -14,5 +14,5 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function Page({ params }: Props) {
   const locale = await resolveLocale(params);
-  return <ContentPage locale={locale} ns="how" sections={["request", "match", "coordinate", "after"]} />;
+  return <ContentPage locale={locale} ns="how" sections={["request", "match", "coordinate", "after"]} numbered />;
 }

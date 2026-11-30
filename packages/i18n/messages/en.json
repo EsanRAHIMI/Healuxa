@@ -456,7 +456,12 @@
     "featuredEmpty": "Our directory is opening soon. Contact the concierge and we will help you directly.",
     "partnersTitle": "Are you a practitioner or a facility?",
     "partnersBody": "Apply to join Healuxa. We verify credentials, publish your profile and services, and send you booking requests.",
-    "ctaJourney": "Build your journey"
+    "ctaJourney": "Build your journey",
+    "tagline": "Intelligent Care. Timeless Elegance.",
+    "ctaAssistant": "Ask the assistant",
+    "howTitle": "From first question to follow-up",
+    "closingTitle": "Start your care journey",
+    "closingBody": "Tell us what you are considering. A coordinator shapes a plan with verified providers and clear fees."
   },
   "how": {
     "title": "How the concierge works",

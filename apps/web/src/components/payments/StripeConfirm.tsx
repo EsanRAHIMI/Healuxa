@@ -1,5 +1,6 @@
 "use client";
 
+import { colors } from "@healuxa/design-tokens";
 import { loadStripe, type Stripe, type StripeElements } from "@stripe/stripe-js";
 import { useEffect, useRef, useState } from "react";
 
@@ -42,10 +43,10 @@ export function StripeConfirm({
           appearance: {
             theme: "stripe",
             variables: {
-              colorPrimary: css.getPropertyValue("--hx-color-primary").trim() || "#0D5962",
-              colorText: css.getPropertyValue("--hx-color-text").trim() || "#1B2427",
-              colorBackground: css.getPropertyValue("--hx-color-surface").trim() || "#FFFFFF",
-              borderRadius: "10px",
+              colorPrimary: css.getPropertyValue("--hx-color-primary").trim() || colors.light.primary,
+              colorText: css.getPropertyValue("--hx-color-text").trim() || colors.light.text,
+              colorBackground: css.getPropertyValue("--hx-color-surface-raised").trim() || colors.light.surfaceRaised,
+              borderRadius: "12px",
             },
           },
         });

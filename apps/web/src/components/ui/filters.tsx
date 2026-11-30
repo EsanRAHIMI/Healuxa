@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 
 import { buttonClass } from "./primitives";
 
-const control = "block w-full min-h-11 rounded-md border border-border-strong bg-surface px-3 py-2 text-base text-text";
+const control = "hx-control";
 
 /** GET filter controls (no JS required; results are shareable URLs). */
 export function FilterInput({ name, label, defaultValue, placeholder, id, inputMode }: { name: string; label: string; defaultValue?: string; placeholder?: string; id?: string; inputMode?: "text" | "decimal" | "numeric" }) {
@@ -39,7 +39,7 @@ export function FilterSelect({ name, label, defaultValue, options, anyLabel }: {
 
 export function FilterBar({ action, label, children, submitLabel, clearHref, clearLabel }: { action: string; label: string; children: ReactNode; submitLabel: string; clearHref: string; clearLabel: string }) {
   return (
-    <form method="get" action={action} role="search" aria-label={label} className="rounded-lg border border-border bg-surface p-4 md:p-5">
+    <form method="get" action={action} role="search" aria-label={label} className="rounded-xl border border-border bg-surface p-4 md:p-6">
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{children}</div>
       <div className="mt-4 flex flex-wrap gap-3">
         <button type="submit" className={buttonClass("primary", "md")}>

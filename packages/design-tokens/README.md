@@ -1,7 +1,7 @@
 # @healuxa/design-tokens
 
 Colour (light/dark semantic palette), typography, spacing, radii, elevation and motion tokens.
-See `docs/DESIGN_SYSTEM.md` for usage rules.
+See `docs/DESIGN_SYSTEM.md` for the official palette and usage rules.
 
 - TypeScript: `import { colors, typography, spacing, radii, elevation, motion } from "@healuxa/design-tokens"`
   (raw values — use these in React Native `StyleSheet`).

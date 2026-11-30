@@ -7,7 +7,7 @@ import { ServiceError, settle } from "@/components/domain/ServiceError";
 import { CheckboxField, SelectField, SubmitButton, TextArea, TextField } from "@/components/forms/fields";
 import { Form } from "@/components/forms/Form";
 import { FilterBar, FilterInput } from "@/components/ui/filters";
-import { Alert, Card, DefinitionList, EmptyState, PageHeader, Section } from "@/components/ui/primitives";
+import { Alert, Card, DefinitionList, EmptyState, PageHeader, Section, buttonClass } from "@/components/ui/primitives";
 import { userApi } from "@/lib/api";
 import { hasPermission, requireSession } from "@/lib/auth/session";
 import { getT, resolveLocale } from "@/lib/i18n";
@@ -113,7 +113,7 @@ export default async function AdminPayments({ params, searchParams }: { params: 
               {t("admin.to")}
               <input type="date" name="to" defaultValue={to} required className="mt-1 block min-h-11 rounded-md border border-border-strong bg-surface px-2" />
             </label>
-            <button type="submit" className="min-h-11 rounded-md bg-primary px-4 text-on-primary">{t("admin.runReport")}</button>
+            <button type="submit" className={buttonClass("primary", "md")}>{t("admin.runReport")}</button>
           </form>
           {recon ? (
             !recon.ok ? (

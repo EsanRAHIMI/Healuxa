@@ -15,7 +15,7 @@ export function LanguageSwitcher({ current, options, label }: { current: string;
   const rest = pathname.replace(/^\/[a-z]{2}(?=\/|$)/, "");
   return (
     <nav aria-label={label}>
-      <ul className="flex items-center gap-1 text-sm">
+      <ul className="flex items-center gap-0.5 rounded-full p-0.5 text-sm ring-1 ring-border">
         {options.map((o) => (
           <li key={o.code}>
             <Link
@@ -26,8 +26,8 @@ export function LanguageSwitcher({ current, options, label }: { current: string;
               aria-current={o.code === current ? "true" : undefined}
               prefetch={false}
               className={
-                "inline-flex min-h-9 items-center rounded-md px-2 no-underline " +
-                (o.code === current ? "bg-primary-soft font-semibold text-on-primary-soft" : "text-text hover:bg-surface-muted")
+                "inline-flex min-h-8 items-center rounded-full px-2.5 no-underline hover:no-underline " +
+                (o.code === current ? "bg-primary font-semibold text-on-primary" : "text-text hover:bg-surface-muted")
               }
             >
               {o.nativeName}

@@ -6,6 +6,8 @@ import { Form } from "@/components/forms/Form";
 import { buttonClass } from "@/components/ui/primitives";
 import { getT } from "@/lib/i18n";
 
+import { BrandMark } from "./BrandMark";
+
 export function Footer({ locale, theme }: { locale: Locale; theme: "light" | "dark" | "system" }) {
   const t = getT(locale);
   const groups = [
@@ -44,16 +46,23 @@ export function Footer({ locale, theme }: { locale: Locale; theme: "light" | "da
     },
   ];
   return (
-    <footer className="mt-16 border-t border-border bg-surface-muted">
-      <div className="hx-container py-10">
-        <nav aria-label={t("a11y.footerNav")} className="grid grid-cols-2 gap-8 md:grid-cols-4">
+    <footer className="hx-botanical hx-scope mt-20 rounded-t-[var(--hx-radius-2xl)]">
+      <div className="hx-container py-14">
+        <div className="mb-12 flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
+          <Link href={`/${locale}`} className="inline-flex items-center gap-3 text-text no-underline hover:no-underline" aria-label={t("nav.homeLabel")}>
+            <BrandMark className="size-10 text-[var(--hx-brand-soft-nude)]" />
+            <span className="font-serif text-3xl font-medium">{t("common.appName")}</span>
+          </Link>
+          <p className="font-serif text-xl text-text-muted md:text-2xl">{t("home.tagline")}</p>
+        </div>
+        <nav aria-label={t("a11y.footerNav")} className="grid grid-cols-2 gap-8 border-t border-border pt-10 md:grid-cols-4">
           {groups.map((g) => (
             <div key={g.title}>
-              <h2 className="font-sans text-sm font-semibold">{g.title}</h2>
+              <h2 className="font-sans text-sm font-semibold text-text">{g.title}</h2>
               <ul className="mt-3 space-y-2 text-sm">
                 {g.links.map((l) => (
                   <li key={l.href}>
-                    <Link href={l.href} className="text-text-muted hover:text-text">
+                    <Link href={l.href} className="text-text-muted no-underline hover:text-text hover:underline">
                       {l.label}
                     </Link>
                   </li>

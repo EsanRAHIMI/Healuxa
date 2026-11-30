@@ -2,6 +2,8 @@
 
 import { useParams } from "next/navigation";
 
+import { buttonClass } from "@/components/ui/primitives";
+
 // Client boundary: keeps a tiny inline dictionary instead of shipping catalogs to the browser.
 const COPY: Record<string, { title: string; body: string; retry: string }> = {
   en: { title: "Something went wrong", body: "We couldn’t load this page. Please try again.", retry: "Try again" },
@@ -17,7 +19,7 @@ export default function ErrorBoundary({ error, reset }: { error: Error & { diges
       <h1 className="text-3xl">{copy.title}</h1>
       <p className="mx-auto mt-3 max-w-prose text-text-muted">{copy.body}</p>
       {error.digest ? <p className="mt-2 text-xs text-text-muted hx-ltr-nums">{error.digest}</p> : null}
-      <button type="button" onClick={reset} className="mt-8 inline-flex min-h-11 items-center rounded-md bg-primary px-4 text-on-primary">
+      <button type="button" onClick={reset} className={buttonClass("primary", "md", "mt-8")}>
         {copy.retry}
       </button>
     </div>
