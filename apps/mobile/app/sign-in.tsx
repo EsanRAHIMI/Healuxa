@@ -1,6 +1,9 @@
 import { useRouter } from 'expo-router';
+import { Linking } from 'react-native';
 
 import { useAuth } from '@/auth/AuthProvider';
+import { config } from '@/config';
+import { useI18n } from '@/i18n';
 import { usePrefs } from '@/prefs';
 import { CredentialsForm } from '@/ui/CredentialsForm';
 
@@ -9,6 +12,8 @@ export default function SignIn() {
   const auth = useAuth();
   const router = useRouter();
   const { update } = usePrefs();
+  const { language } = useI18n();
+  // Password reset lives on the web, like the e-mailed link.
   return (
     <CredentialsForm
       mode="signIn"
@@ -18,6 +23,7 @@ export default function SignIn() {
         router.dismissTo('/account');
       }}
       onSwitch={() => router.replace('/register')}
+      onForgot={() => Linking.openURL(`https://${config.linkDomain}/${language}/forgot-password`)}
     />
   );
 }

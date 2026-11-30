@@ -941,7 +941,7 @@ export interface AuthSessionRevoked {
    */
   session_id?: string;
   scope: "single" | "all";
-  reason?: "logout" | "logout_all" | "token_reuse" | "admin" | "security";
+  reason?: "logout" | "logout_all" | "token_reuse" | "admin" | "security" | "password_reset" | "account_deleted";
   /**
    * RFC 3339 / ISO 8601 timestamp in UTC.
    */
@@ -957,7 +957,14 @@ export interface AuthSecurityEvent {
    * ULID or UUID identifier.
    */
   user_id?: string;
-  kind: "brute_force" | "impossible_travel" | "new_device" | "token_reuse" | "mfa_failure" | "lockout";
+  kind:
+    | "brute_force"
+    | "impossible_travel"
+    | "new_device"
+    | "token_reuse"
+    | "mfa_failure"
+    | "lockout"
+    | "password_reset";
   severity: "info" | "warning" | "critical";
   ip?: string;
   /**
@@ -1038,7 +1045,7 @@ export interface JourneyRoadmapUpdated {
    */
   user_id: string;
   milestone_count: number;
-  reason: "assessment" | "reassessment" | "outcome" | "manual" | "ai_recommendation";
+  reason: "assessment" | "reassessment" | "outcome" | "manual" | "ai_recommendation" | "referral";
 }
 
 /**
@@ -1189,6 +1196,155 @@ export interface JourneyCompleted {
 /**
  * Monetary amount. Integer minor units to avoid float error.
  */
+
+/**
+ * payload of journey.referral_created (v1): a practice or coordinator referred the customer to another provider or facility for one step. Ids and codes only, never the referral note.
+ */
+
+export interface JourneyReferralCreated {
+  /**
+   * ULID or UUID identifier.
+   */
+  referral_id: string;
+  /**
+   * ULID or UUID identifier.
+   */
+  journey_id: string;
+  /**
+   * ULID or UUID identifier.
+   */
+  user_id: string;
+  /**
+   * ULID or UUID identifier.
+   */
+  milestone_id?: string;
+  referrer_type: "provider" | "facility" | "concierge";
+  /**
+   * ULID or UUID identifier.
+   */
+  referrer_id?: string;
+  /**
+   * ULID or UUID identifier.
+   */
+  referred_by: string;
+  recipient_type: "provider" | "facility";
+  /**
+   * ULID or UUID identifier.
+   */
+  recipient_id: string;
+  service_category: "lab" | "imaging" | "specialist" | "treatment" | "follow_up";
+  status: "pending" | "accepted" | "declined" | "rejected" | "cancelled" | "booked" | "completed";
+  recipient_status: "pending" | "accepted" | "declined";
+  /**
+   * ULID or UUID identifier.
+   */
+  appointment_id?: string;
+  /**
+   * ULID or UUID identifier.
+   */
+  source_milestone_id?: string;
+  /**
+   * RFC 3339 / ISO 8601 timestamp in UTC.
+   */
+  created_at: string;
+}
+
+/**
+ * payload of journey.referral_status_changed (v1): one audited change of a referral (a decision, its booking, completion, or records shared).
+ */
+
+export interface JourneyReferralStatusChanged {
+  /**
+   * ULID or UUID identifier.
+   */
+  referral_id: string;
+  /**
+   * ULID or UUID identifier.
+   */
+  journey_id: string;
+  /**
+   * ULID or UUID identifier.
+   */
+  user_id: string;
+  /**
+   * ULID or UUID identifier.
+   */
+  milestone_id?: string;
+  referrer_type: "provider" | "facility" | "concierge";
+  /**
+   * ULID or UUID identifier.
+   */
+  referrer_id?: string;
+  /**
+   * ULID or UUID identifier.
+   */
+  referred_by: string;
+  recipient_type: "provider" | "facility";
+  /**
+   * ULID or UUID identifier.
+   */
+  recipient_id: string;
+  service_category: "lab" | "imaging" | "specialist" | "treatment" | "follow_up";
+  status: "pending" | "accepted" | "declined" | "rejected" | "cancelled" | "booked" | "completed";
+  recipient_status: "pending" | "accepted" | "declined";
+  /**
+   * ULID or UUID identifier.
+   */
+  appointment_id?: string;
+  action:
+    | "customer_accepted"
+    | "customer_declined"
+    | "recipient_accepted"
+    | "recipient_declined"
+    | "cancelled"
+    | "booked"
+    | "booking_released"
+    | "completed"
+    | "records_shared";
+  actor_type: "customer" | "provider" | "facility" | "concierge" | "system";
+  reason?: "no_capacity" | "not_offered" | "customer_preference" | "other";
+  /**
+   * RFC 3339 / ISO 8601 timestamp in UTC.
+   */
+  changed_at: string;
+}
+
+/**
+ * payload of journey.milestone_unlocked (v1): a step waiting for another step became bookable because that step completed.
+ */
+
+export interface JourneyMilestoneUnlocked {
+  /**
+   * ULID or UUID identifier.
+   */
+  journey_id: string;
+  /**
+   * ULID or UUID identifier.
+   */
+  user_id: string;
+  /**
+   * ULID or UUID identifier.
+   */
+  milestone_id: string;
+  /**
+   * ULID or UUID identifier.
+   */
+  depends_on_milestone_id: string;
+  /**
+   * RFC 3339 / ISO 8601 timestamp in UTC.
+   */
+  unlocked_at: string;
+  /**
+   * ULID or UUID identifier.
+   */
+  referral_id?: string;
+  recipient_type?: "provider" | "facility";
+  /**
+   * ULID or UUID identifier.
+   */
+  recipient_id?: string;
+  service_category?: "lab" | "imaging" | "specialist" | "treatment" | "follow_up";
+}
 
 /**
  * payload of marketing.campaign_sent (v1) — consumed by Commercial (attribution/ROI).

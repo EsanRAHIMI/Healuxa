@@ -152,6 +152,7 @@ async def send_notification(
             entity_type=body.entity_type,
             entity_id=body.entity_id,
             channels=body.requested_channels(),
+            locale=body.locale,
         )
     except TemplateError as exc:
         raise _unprocessable(str(exc), "template") from None

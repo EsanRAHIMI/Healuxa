@@ -91,6 +91,7 @@ export const fa: Messages = {
   'auth.signInCta': 'ورود',
   'auth.registerTitle': 'حساب خود را بسازید',
   'auth.registerCta': 'ایجاد حساب',
+  'auth.forgotPassword': 'رمز عبور را فراموش کرده‌اید؟',
   'auth.noAccount': 'تازه‌وارد هستید؟ حساب بسازید',
   'auth.haveAccount': 'حساب دارید؟ وارد شوید',
   'auth.invalidCredentials': 'ایمیل/شمارهٔ موبایل یا رمز عبور نادرست است.',

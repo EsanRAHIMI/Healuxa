@@ -14,6 +14,12 @@ import { str, type FormState } from "@/lib/forms";
 import { getT } from "@/lib/i18n";
 
 const IDENTIFIER = /^(?:[^\s@]+@[^\s@]+\.[^\s@]+|\+?[0-9 ()-]{7,20})$/;
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const RESET_TOKEN = /^[A-Za-z0-9_-]{20,128}$/;
+
+function launchLocale(locale: string): "en" | "ar" | "fa" | undefined {
+  return locale === "en" || locale === "ar" || locale === "fa" ? locale : undefined;
+}
 
 async function persist(tokens: { access_token: string; refresh_token?: string; expires_in: number }) {
   const store = await cookies();
@@ -63,7 +69,7 @@ export async function registerAction(_prev: FormState, fd: FormData): Promise<Fo
       const tokens = await unwrap(
         api.identity.POST("/auth/register", {
           params: { header: idempotencyHeader(key || undefined) },
-          body: { identifier, password, locale: locale === "en" || locale === "ar" || locale === "fa" ? locale : undefined },
+          body: { identifier, password, locale: launchLocale(locale) },
         }),
       );
       await persist(tokens);
@@ -73,6 +79,41 @@ export async function registerAction(_prev: FormState, fd: FormData): Promise<Fo
     (locale) => ({ conflict: getT(locale)("auth.alreadyRegistered") }),
   );
   if (state.ok && target) redirect(target);
+  return state;
+}
+
+/** "Forgot password?": always the same answer, so the form never reveals whether an account exists. */
+export async function requestPasswordResetAction(_prev: FormState, fd: FormData): Promise<FormState> {
+  return act(fd, async (locale) => {
+    const t = getT(locale);
+    const identifier = str(fd, "identifier");
+    if (!EMAIL.test(identifier)) return invalid(locale, { identifier: t("auth.emailInvalid") });
+    const api = await anonymousApi();
+    await unwrap(api.identity.POST("/auth/password-reset", { body: { identifier, locale: launchLocale(locale) } }));
+    return t("auth.resetSent");
+  });
+}
+
+/** New password from the e-mailed link. Every session is signed out by identity; so is this browser. */
+export async function confirmPasswordResetAction(_prev: FormState, fd: FormData): Promise<FormState> {
+  let locale = "en";
+  const state = await act(
+    fd,
+    async (l) => {
+      locale = l;
+      const t = getT(l);
+      const token = str(fd, "token");
+      const password = typeof fd.get("password") === "string" ? (fd.get("password") as string) : "";
+      if (!RESET_TOKEN.test(token)) return { ok: false, message: t("auth.resetInvalid"), at: Date.now() };
+      if (password.length < 8) return invalid(l, { password: t("auth.passwordHint") });
+      const api = await anonymousApi();
+      await unwrap(api.identity.POST("/auth/password-reset/confirm", { body: { token, password } }));
+      const store = await cookies();
+      for (const c of clearedTokenCookies()) store.set(c);
+    },
+    (l) => ({ unprocessable: getT(l)("auth.resetInvalid") }),
+  );
+  if (state.ok) redirect(`/${locale}/login?reset=1`);
   return state;
 }
 

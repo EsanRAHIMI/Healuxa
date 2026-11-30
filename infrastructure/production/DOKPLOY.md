@@ -31,6 +31,12 @@ host bind mounts into the disposable Git checkout.
    `gateway:8080`, with HTTPS. Match DNS to the selected deployment server. The web base URL is
    `http://gateway:8080/v1`; identity issuer is `https://api.healuxa.ae`.
 
+7. Email (password reset, account emails) stays off until you turn it on: `EMAIL_DRIVER=log`
+   records deliveries and sends nothing. To send, set `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`,
+   `SMTP_PASSWORD` and `SMTP_FROM` from your mail relay, then `EMAIL_DRIVER=smtp` and
+   `ALLOW_REAL_DELIVERY=true` (which also enables any real push driver). The relay must be allowed
+   to send as the `SMTP_FROM` domain (SPF/DKIM), or reset emails land in spam.
+
 Leave `JWT_PRIVATE_KEY_PEM` absent to use identity's database-managed signing keys. An empty variable
 is not equivalent to absence: the production configuration guard rejects it.
 

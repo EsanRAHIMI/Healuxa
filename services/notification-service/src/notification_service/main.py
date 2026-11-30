@@ -4,6 +4,7 @@ import asyncio
 import contextlib
 from contextlib import asynccontextmanager
 
+import httpx
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, Response
 from healuxa_py_common.errors import ApiError, error_response
@@ -13,6 +14,7 @@ from healuxa_py_common.observability.tracing import TraceMiddleware, configure_l
 from sqlalchemy import text
 
 from notification_service.api.notifications import router as notifications_router
+from notification_service.channels.contacts import IdentityContactResolver
 from notification_service.channels.drivers import DriverRegistry
 from notification_service.config import settings
 from notification_service.consumers.handlers import build_consumers
@@ -23,8 +25,11 @@ from notification_service.infra.db import SessionLocal, engine
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     configure_logging(settings.service_name, settings.log_level)
+    # Email/SMS addresses are looked up in identity-service at send time, never stored here.
+    identity_http = httpx.AsyncClient(timeout=5.0)
+    contacts = IdentityContactResolver.from_settings(settings, identity_http)
     # Fails fast on a misconfigured or not-allowed real driver.
-    app.state.worker = DeliveryWorker(SessionLocal, DriverRegistry.from_settings(settings), settings)
+    app.state.worker = DeliveryWorker(SessionLocal, DriverRegistry.from_settings(settings, contacts), settings)
     runtime: EventRuntime | None = None
     stop = asyncio.Event()
     worker_task: asyncio.Task[None] | None = None
@@ -45,6 +50,7 @@ async def lifespan(app: FastAPI):
                 await asyncio.wait_for(worker_task, timeout=10)
         if runtime is not None:
             await runtime.stop()
+        await identity_http.aclose()
         await engine.dispose()
 
 

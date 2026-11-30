@@ -88,6 +88,7 @@ export const en = {
   'auth.signInCta': 'Sign in',
   'auth.registerTitle': 'Create your account',
   'auth.registerCta': 'Create account',
+  'auth.forgotPassword': 'Forgot password?',
   'auth.noAccount': 'New to Healuxa? Create an account',
   'auth.haveAccount': 'Already have an account? Sign in',
   'auth.invalidCredentials': 'The email/mobile number or password is incorrect.',

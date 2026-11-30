@@ -1,0 +1,59 @@
+"""GET /v1/internal/users/{id}/contact: service tokens only, one address per channel, 404 otherwise."""
+
+from __future__ import annotations
+
+import secrets
+
+import pytest
+from httpx import AsyncClient
+from ulid import ULID
+
+
+async def _user(client: AsyncClient, identifier: str, service_headers: dict) -> tuple[str, str]:
+    r = await client.post("/v1/auth/register", json={"identifier": identifier, "password": secrets.token_urlsafe(12)})
+    assert r.status_code == 201, r.text
+    access = r.json()["access_token"]
+    intro = await client.post("/v1/auth/introspect", json={"token": access}, headers=service_headers)
+    return intro.json()["sub"], access
+
+
+async def _service_bearer(client: AsyncClient, service_headers: dict) -> dict:
+    r = await client.post("/v1/auth/service-token", headers=service_headers)
+    assert r.status_code == 200
+    return {"Authorization": f"Bearer {r.json()['access_token']}"}
+
+
+@pytest.mark.asyncio
+async def test_contact_requires_a_service_token(client, service_headers) -> None:
+    user_id, user_access = await _user(client, f"c-{ULID()}@example.com", service_headers)
+    path = f"/v1/internal/users/{user_id}/contact"
+    assert (await client.get(path, params={"channel": "email"})).status_code == 401
+    as_user = await client.get(path, params={"channel": "email"}, headers={"Authorization": f"Bearer {user_access}"})
+    assert as_user.status_code == 403
+    # Client credentials alone are not a token.
+    assert (await client.get(path, params={"channel": "email"}, headers=service_headers)).status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_contact_returns_only_the_channel_address(client, service_headers) -> None:
+    email = f"contact-{ULID()}@example.com"
+    user_id, _ = await _user(client, email, service_headers)
+    auth = await _service_bearer(client, service_headers)
+    r = await client.get(f"/v1/internal/users/{user_id}/contact", params={"channel": "email"}, headers=auth)
+    assert r.status_code == 200
+    assert r.json() == {"channel": "email", "address": email.lower()}
+    sms = await client.get(f"/v1/internal/users/{user_id}/contact", params={"channel": "sms"}, headers=auth)
+    assert sms.status_code == 404 and sms.json()["code"] == "not_found"
+
+
+@pytest.mark.asyncio
+async def test_contact_for_phone_and_unknown_users(client, service_headers) -> None:
+    user_id, _ = await _user(client, "+971 50 123 4567", service_headers)
+    auth = await _service_bearer(client, service_headers)
+    sms = await client.get(f"/v1/internal/users/{user_id}/contact", params={"channel": "sms"}, headers=auth)
+    assert sms.json() == {"channel": "sms", "address": "+971501234567"}
+    assert (await client.get(f"/v1/internal/users/{user_id}/contact", params={"channel": "email"}, headers=auth)).status_code == 404
+    missing = await client.get(f"/v1/internal/users/{ULID()}/contact", params={"channel": "email"}, headers=auth)
+    assert missing.status_code == 404
+    bad = await client.get(f"/v1/internal/users/{user_id}/contact", params={"channel": "push"}, headers=auth)
+    assert bad.status_code == 422
