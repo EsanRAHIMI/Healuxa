@@ -5,6 +5,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 
 import { act, invalid } from "@/lib/actions";
+import { recordConversion } from "@/lib/analytics/server";
 import { anonymousApi, forwardedHeaders } from "@/lib/api";
 import { safeNext } from "@/lib/auth/session";
 import { THEME_COOKIE, clearedTokenCookies, cookieNames, tokenCookies } from "@/lib/auth/tokens";
@@ -40,6 +41,7 @@ export async function loginAction(_prev: FormState, fd: FormData): Promise<FormS
       const api = await anonymousApi();
       const tokens = await unwrap(api.identity.POST("/auth/login", { body: { identifier, password } }));
       await persist(tokens);
+      await recordConversion("login");
       target = safeNext(str(fd, "next"), locale, `/${locale}/account`);
     },
     (locale) => ({ unauthorized: getT(locale)("auth.invalidCredentials") }),
@@ -71,6 +73,7 @@ export async function registerAction(_prev: FormState, fd: FormData): Promise<Fo
         }),
       );
       await persist(tokens);
+      await recordConversion("sign_up");
       target = safeNext(str(fd, "next"), locale, `/${locale}/account`);
     },
     (locale) => ({ conflict: getT(locale)("auth.alreadyRegistered") }),

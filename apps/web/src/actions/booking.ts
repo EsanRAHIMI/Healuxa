@@ -10,6 +10,7 @@ import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { act, actionSession, invalid } from "@/lib/actions";
+import { recordConversion } from "@/lib/analytics/server";
 import { userApi } from "@/lib/api";
 import { str, type FormState } from "@/lib/forms";
 import { getT } from "@/lib/i18n";
@@ -41,6 +42,7 @@ export async function holdSlotAction(_prev: FormState, fd: FormData): Promise<Fo
         body: { service_id: serviceId, scheduled_at: slot, channel: "web", ...(milestoneId ? { milestone_id: milestoneId } : {}) },
       }),
     );
+    await recordConversion("begin_booking");
     target = `/${locale}/account/bookings/${appt.id}?held=1`;
   }, (locale) => ({ conflict: getT(locale)("booking.slotTaken"), unprocessable: getT(locale)("booking.slotUnavailable") }));
   if (state.ok && target) redirect(target);
@@ -71,6 +73,7 @@ export async function transitionAppointmentAction(_prev: FormState, fd: FormData
         body,
       }),
     );
+    if (transition === "submit") await recordConversion("booking_requested");
     refresh();
     return t(`booking.done_${transition}`);
   }, (locale) => ({ conflict: getT(locale)("booking.stale") }));
