@@ -10,12 +10,13 @@ import contextlib
 import logging
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from notification_service.channels.base import (
     OutboundMessage,
     PermanentDeliveryError,
+    PushDevice,
     TransientDeliveryError,
 )
 from notification_service.channels.drivers import DriverRegistry
@@ -29,6 +30,13 @@ logger = logging.getLogger(__name__)
 def backoff(attempts: int, *, base: int, cap: int) -> timedelta:
     """base, 2·base, 4·base … capped (attempts counts failures so far, ≥ 1)."""
     return timedelta(seconds=min(base * 2 ** min(max(attempts - 1, 0), 20), cap))
+
+
+async def _forget_tokens(db: AsyncSession, tenant_id: str, tokens: tuple[str, ...]) -> None:
+    """Drop device tokens the push provider reported as gone (app uninstalled, token rotated)."""
+    if tokens:
+        await db.execute(delete(DeviceToken).where(DeviceToken.tenant_id == tenant_id, DeviceToken.token.in_(tokens)))
+        logger.info("forgot %d invalid push token(s)", len(tokens))
 
 
 class DeliveryWorker:
@@ -75,18 +83,18 @@ class DeliveryWorker:
                 delivery.next_attempt_at, delivery.deferred_reason = until, "quiet_hours"
                 return
 
-        tokens: tuple[str, ...] = ()
+        devices: tuple[PushDevice, ...] = ()
         if delivery.channel == "push":
-            tokens = tuple(
-                await db.scalars(
-                    select(DeviceToken.token).where(
-                        DeviceToken.tenant_id == delivery.tenant_id, DeviceToken.user_id == delivery.user_id
-                    )
+            rows = await db.execute(
+                select(DeviceToken.platform, DeviceToken.token).where(
+                    DeviceToken.tenant_id == delivery.tenant_id, DeviceToken.user_id == delivery.user_id
                 )
             )
-            if not tokens:
+            devices = tuple(PushDevice(platform=p, token=t) for p, t in rows.all())
+            if not devices:
                 delivery.status, delivery.skip_reason, delivery.next_attempt_at = "skipped", "no_device_token", None
                 return
+        tokens = tuple(d.token for d in devices)
 
         message = OutboundMessage(
             delivery_id=delivery.id,
@@ -98,17 +106,20 @@ class DeliveryWorker:
             body=notification.body,
             idempotency_key=f"{delivery.source_key}:{delivery.user_id}:{delivery.channel}",
             device_tokens=tokens,
+            devices=devices,
         )
         delivery.deferred_reason = None
         try:
             result = await driver.send(message)
         except PermanentDeliveryError as exc:
+            await _forget_tokens(db, delivery.tenant_id, exc.invalid_tokens)
             delivery.attempts += 1
             delivery.status, delivery.next_attempt_at = "dead_letter", None
             delivery.last_error = f"permanent: {exc}"[:1000]
             logger.warning("delivery %s dead-lettered: %s", delivery.id, exc)
             return
         except (TransientDeliveryError, Exception) as exc:  # noqa: BLE001 — unknown errors are retried too
+            await _forget_tokens(db, delivery.tenant_id, getattr(exc, "invalid_tokens", ()))
             delivery.attempts += 1
             delivery.last_error = f"{type(exc).__name__}: {exc}"[:1000]
             if delivery.attempts >= self._settings.delivery_max_attempts:
@@ -121,6 +132,7 @@ class DeliveryWorker:
                     cap=self._settings.delivery_backoff_max_seconds,
                 )
             return
+        await _forget_tokens(db, delivery.tenant_id, result.invalid_tokens)
         delivery.attempts += 1
         delivery.status, delivery.sent_at, delivery.next_attempt_at = "sent", at, None
         delivery.provider_ref = result.provider_ref
