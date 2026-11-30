@@ -91,6 +91,7 @@ export const ar: Messages = {
   'auth.signInCta': 'تسجيل الدخول',
   'auth.registerTitle': 'أنشئ حسابك',
   'auth.registerCta': 'إنشاء حساب',
+  'auth.forgotPassword': 'نسيت كلمة المرور؟',
   'auth.noAccount': 'جديد في هيلوكسا؟ أنشئ حسابًا',
   'auth.haveAccount': 'لديك حساب بالفعل؟ سجّل الدخول',
   'auth.invalidCredentials': 'البريد الإلكتروني/رقم الجوال أو كلمة المرور غير صحيحة.',

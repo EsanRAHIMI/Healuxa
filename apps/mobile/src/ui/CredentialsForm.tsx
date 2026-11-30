@@ -11,10 +11,13 @@ export function CredentialsForm({
   mode,
   onSubmit,
   onSwitch,
+  onForgot,
 }: {
   mode: 'signIn' | 'register';
   onSubmit: (identifier: string, password: string) => Promise<void>;
   onSwitch: () => void;
+  /** sign-in only: "Forgot password?" */
+  onForgot?: () => void;
 }) {
   const { t } = useI18n();
   const theme = useTheme();
@@ -91,6 +94,7 @@ export function CredentialsForm({
           busy={busy}
           testID={`${prefix}-submit`}
         />
+        {onForgot ? <Button kind="link" label={t('auth.forgotPassword')} onPress={onForgot} testID={`${prefix}-forgot`} /> : null}
         <Button kind="link" label={mode === 'signIn' ? t('auth.noAccount') : t('auth.haveAccount')} onPress={onSwitch} testID={`${prefix}-switch`} />
       </Screen>
     </KeyboardAvoidingView>

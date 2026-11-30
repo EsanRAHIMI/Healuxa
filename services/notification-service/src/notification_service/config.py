@@ -10,6 +10,10 @@ class Settings(ServiceSettings):
     database_url: str = "postgresql+asyncpg://healuxa:dev@localhost:5432/notification"
     nats_enabled: bool = False
     identity_introspect_url: str = "http://localhost:8001/v1/auth/introspect"
+    # identity-service base URL: service tokens and the contact lookup for email/SMS addresses.
+    identity_service_url: str = "http://localhost:8001"
+    # Public web origin, for links in messages (password reset).
+    site_url: str = "http://localhost:3000"
     service_auth_client_id: str = "healuxa-internal"
     service_auth_client_secret: str = "dev-service-secret-change-me"
 
@@ -32,12 +36,15 @@ class Settings(ServiceSettings):
     whatsapp_driver: str = "log"
     push_driver: str = "log"
     allow_real_delivery: bool = False
+    # Local development / smoke tests only: the log driver also writes each message (title, body —
+    # including reset links) as JSON into this directory. Refused when APP_ENV is production/staging.
+    log_driver_capture_dir: str = ""
 
     smtp_host: str = ""
     smtp_port: int = 587
     smtp_username: str = ""
     smtp_password: str = ""  # checked by the SMTP driver when it is selected
-    smtp_from: str = "Healuxa <no-reply@healuxa.com>"
+    smtp_from: str = "Healuxa <no-reply@healuxa.ae>"
     smtp_starttls: bool = True
 
     # Native push (PUSH_DRIVER=native). APNs token auth: the .p8 key's PEM text (newlines may be

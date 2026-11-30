@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Healuxa Identity Service API
-  version: 3.3.0
+  version: 3.4.0
   description: >
     Enterprise IAM Open Host Service. Owns the security principal, sessions, tokens, roles,
     permissions, API keys, and service clients. Upstream Conformist to all services.
@@ -17,6 +17,7 @@ tags:
   - name: auth
   - name: sessions
   - name: iam
+  - name: internal
 paths:
   /auth/register:
     post:
@@ -109,6 +110,64 @@ paths:
       responses:
         "204": { description: Deleted }
         "401": { $ref: "./_shared/components.yaml#/components/responses/Unauthorized" }
+        "404": { $ref: "./_shared/components.yaml#/components/responses/NotFound" }
+  /auth/password-reset:
+    post:
+      operationId: authPasswordReset
+      summary: Ask for a password reset e-mail
+      description: >
+        Always 202 with an empty body, whether or not an account exists, so the answer never reveals
+        one. For an active e-mail account a single-use link (valid 30 minutes) is e-mailed through
+        notification-service; earlier links stop working. Rate limited per identifier and per IP.
+      tags: [auth]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PasswordResetRequest" }
+      responses:
+        "202": { description: Accepted }
+        "422": { $ref: "./_shared/components.yaml#/components/responses/Unprocessable" }
+        "429": { $ref: "./_shared/components.yaml#/components/responses/RateLimited" }
+  /auth/password-reset/confirm:
+    post:
+      operationId: authPasswordResetConfirm
+      summary: Set a new password with a reset token
+      description: >
+        Burns the token, sets the password (same policy as registration), clears login lockout and
+        revokes every session. 422 `unprocessable` when the token is unknown, used, replaced or expired.
+      tags: [auth]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PasswordResetConfirm" }
+      responses:
+        "204": { description: Password changed }
+        "422": { $ref: "./_shared/components.yaml#/components/responses/Unprocessable" }
+  /internal/users/{userId}/contact:
+    get:
+      operationId: getUserContact
+      summary: The user's address for one channel (service tokens only)
+      description: >
+        Read by notification-service at send time; never cached there. Refused at the public
+        gateway (/v1/internal/*). 404 when the user has no address for the channel.
+      tags: [internal]
+      security:
+        - bearerAuth: [service]
+      parameters:
+        - { name: userId, in: path, required: true, schema: { $ref: "./_shared/components.yaml#/components/schemas/Id" } }
+        - { name: channel, in: query, required: true, schema: { type: string, enum: [email, sms] } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Contact" }
+        "401": { $ref: "./_shared/components.yaml#/components/responses/Unauthorized" }
+        "403": { $ref: "./_shared/components.yaml#/components/responses/Forbidden" }
         "404": { $ref: "./_shared/components.yaml#/components/responses/NotFound" }
   /auth/introspect:
     post:
@@ -250,6 +309,27 @@ components:
         identifier: { type: string }
         password: { type: string }
         mfa_code: { type: string }
+    PasswordResetRequest:
+      type: object
+      additionalProperties: false
+      required: [identifier]
+      properties:
+        identifier: { type: string, minLength: 3, maxLength: 320 }
+        locale: { type: string, enum: [en, ar, fa], description: language of the e-mail and link }
+    PasswordResetConfirm:
+      type: object
+      additionalProperties: false
+      required: [token, password]
+      properties:
+        token: { type: string, minLength: 20, maxLength: 128, pattern: "^[A-Za-z0-9_-]+$" }
+        password: { type: string, minLength: 8 }
+    Contact:
+      type: object
+      additionalProperties: false
+      required: [channel, address]
+      properties:
+        channel: { type: string, enum: [email, sms] }
+        address: { type: string }
     TokenResponse:
       type: object
       additionalProperties: false

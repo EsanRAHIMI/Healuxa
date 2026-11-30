@@ -22,6 +22,7 @@ from notification_service.channels.base import (
 from notification_service.channels.drivers import DriverRegistry
 from notification_service.config import Settings
 from notification_service.domain import preferences as prefs
+from notification_service.domain.templates import CATALOG, TemplateError, render
 from notification_service.infra.models import Delivery, DeviceToken, Notification
 
 logger = logging.getLogger(__name__)
@@ -63,13 +64,32 @@ class DeliveryWorker:
         return len(due)
 
     async def _process(self, db: AsyncSession, delivery: Delivery, at: datetime) -> None:
+        await self._attempt(db, delivery, at)
+        if delivery.status != "pending":
+            delivery.secret_params = None  # a reset link lives only as long as its delivery is open
+
+    async def _attempt(self, db: AsyncSession, delivery: Delivery, at: datetime) -> None:
         delivery.updated_at = at
         notification = await db.get(Notification, delivery.notification_id)
         assert notification is not None
         preference = await prefs.load(db, delivery.tenant_id, delivery.user_id)
+        template = CATALOG.get(notification.template_key)
+        essential = template is not None and template.essential
+
+        title, body = notification.title, notification.body
+        if template is not None and template.has_secrets:
+            ttl = template.secret_ttl_seconds or 0
+            if not delivery.secret_params or (ttl and at - delivery.created_at > timedelta(seconds=ttl)):
+                delivery.status, delivery.skip_reason, delivery.next_attempt_at = "skipped", "expired", None
+                return
+            try:
+                title, body = render(template, notification.locale, delivery.secret_params, reveal=True)
+            except TemplateError:
+                delivery.status, delivery.skip_reason, delivery.next_attempt_at = "skipped", "invalid_params", None
+                return
 
         # Preferences may have changed since the notification was queued: re-check before sending.
-        allowed, reason = preference.allows(notification.category, delivery.channel)
+        allowed, reason = (True, None) if essential else preference.allows(notification.category, delivery.channel)
         if not allowed:
             delivery.status, delivery.skip_reason, delivery.next_attempt_at = "skipped", reason, None
             return
@@ -77,7 +97,7 @@ class DeliveryWorker:
         if not driver.enabled:
             delivery.status, delivery.skip_reason, delivery.next_attempt_at = "skipped", "channel_disabled", None
             return
-        if delivery.channel in prefs.INTRUSIVE_CHANNELS:
+        if delivery.channel in prefs.INTRUSIVE_CHANNELS and not essential:
             until = preference.quiet_until(at)
             if until is not None:
                 delivery.next_attempt_at, delivery.deferred_reason = until, "quiet_hours"
@@ -102,8 +122,8 @@ class DeliveryWorker:
             user_id=delivery.user_id,
             channel=delivery.channel,
             locale=notification.locale,
-            title=notification.title,
-            body=notification.body,
+            title=title,
+            body=body,
             idempotency_key=f"{delivery.source_key}:{delivery.user_id}:{delivery.channel}",
             device_tokens=tokens,
             devices=devices,

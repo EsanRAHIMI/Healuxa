@@ -58,6 +58,8 @@ class SendRequest(Strict):
     data: dict[str, Any] = Field(default_factory=dict)
     entity_type: EntityType | None = None
     entity_id: str | None = Field(default=None, max_length=36)
+    #: message language; defaults to the recipient's preference
+    locale: Literal["en", "ar", "fa"] | None = None
 
     @field_validator("data")
     @classmethod

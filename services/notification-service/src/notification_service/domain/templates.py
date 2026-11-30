@@ -4,6 +4,11 @@ Templates render from entity ids and enum values only — never free text, messa
 information. Parameters are declared per template; unknown parameters are rejected. Enum parameters
 (``status``) are translated through ``LABELS``; timestamps are formatted, everything else is refused.
 
+Secret parameters (``reset_link``) are the one exception to "ids and enums only": a password reset
+link. Their value is kept on the email delivery row only until it is sent (``Delivery.secret_params``),
+never in the notification row, the inbox, a log line or an event. ``render`` replaces it with
+``REDACTED`` unless the delivery worker asks to reveal it at send time.
+
 Review status: Arabic and Persian strings are drafts pending native-speaker review. Templates whose
 wording has legal, policy or clinical implications are flagged ``needs_professional_review`` and
 carry that flag onto every notification rendered from them.
@@ -11,6 +16,7 @@ carry that flag onto every notification rendered from them.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from datetime import datetime
 
@@ -79,16 +85,27 @@ class Template:
     category: str
     channels: tuple[str, ...]
     texts: dict[str, tuple[str, str]]  # locale -> (title, body)
-    # param name -> "label:<LABELS key>" | "datetime" | "id"
+    # param name -> "label:<LABELS key>" | "datetime" | "id" | "reset_link" (secret)
     params: dict[str, str] = field(default_factory=dict)
     needs_professional_review: bool = False
+    #: security messages (password reset) ignore opt-outs: the person asked for them just now
+    essential: bool = False
+    #: a delivery carrying secret parameters is dropped (skipped, "expired") after this many seconds
+    secret_ttl_seconds: int | None = None
 
     @property
     def kind(self) -> str:
         return CATEGORY_KIND[self.category]
 
+    @property
+    def has_secrets(self) -> bool:
+        return any(kind in SECRET_KINDS for kind in self.params.values())
+
 
 DEFAULT_CHANNELS = ("in_app", "push", "email")
+SECRET_KINDS = frozenset({"reset_link"})
+REDACTED = "[link hidden]"
+_TOKEN = re.compile(r"^[A-Za-z0-9_-]{20,128}$")
 
 _TEMPLATES = [
     Template(
@@ -330,6 +347,35 @@ _TEMPLATES = [
             "fa": ("اطلاعیه حساب", "حساب Healuxa شما به‌روزرسانی شده است. برای جزئیات برنامه را باز کنید."),
         },
     ),
+    # Requested by identity-service (POST /v1/auth/password-reset). Email only: never the inbox or push.
+    Template(
+        key="account.password_reset",
+        category="account",
+        channels=("email",),
+        params={"link": "reset_link"},
+        essential=True,
+        secret_ttl_seconds=1800,
+        texts={
+            "en": (
+                "Reset your Healuxa password",
+                "Hi,\n\nWe received a request to reset your Healuxa password. Choose a new one here:\n\n{link}\n\n"
+                "The link works once and expires in 30 minutes. If you didn't ask for this, you can ignore this email.\n\n"
+                "The Healuxa team",
+            ),
+            "ar": (
+                "إعادة تعيين كلمة مرور Healuxa",
+                "مرحبًا،\n\nتلقّينا طلبًا لإعادة تعيين كلمة مرورك في Healuxa. اختر كلمة مرور جديدة من هنا:\n\n{link}\n\n"
+                "يعمل الرابط مرة واحدة وتنتهي صلاحيته خلال 30 دقيقة. إذا لم تطلب ذلك، يمكنك تجاهل هذه الرسالة.\n\n"
+                "فريق Healuxa",
+            ),
+            "fa": (
+                "بازنشانی رمز عبور Healuxa",
+                "سلام،\n\nدرخواستی برای بازنشانی رمز عبور Healuxa شما دریافت کردیم. رمز تازه را از اینجا انتخاب کنید:\n\n{link}\n\n"
+                "این پیوند یک بار کار می‌کند و تا ۳۰ دقیقه معتبر است. اگر شما درخواست نداده‌اید، این ایمیل را نادیده بگیرید.\n\n"
+                "تیم Healuxa",
+            ),
+        },
+    ),
     Template(
         key="marketing.newsletter",
         category="marketing",
@@ -356,7 +402,7 @@ def get_template(key: str) -> Template:
         raise TemplateError(f"unknown template: {key}") from None
 
 
-def _format_param(kind: str, value: object, locale: str) -> str:
+def _format_param(kind: str, value: object, locale: str, *, reveal: bool = False) -> str:
     if kind.startswith("label:"):
         labels = LABELS[kind.removeprefix("label:")]
         if not isinstance(value, str) or value not in labels:
@@ -374,10 +420,19 @@ def _format_param(kind: str, value: object, locale: str) -> str:
         if not isinstance(value, str) or len(value) > 36:
             raise TemplateError("id expected")
         return value
+    if kind == "reset_link":
+        if not isinstance(value, str) or not _TOKEN.match(value):
+            raise TemplateError("reset token expected")
+        if not reveal:
+            return REDACTED
+        from notification_service.config import settings
+
+        return f"{settings.site_url.rstrip('/')}/{locale}/reset-password?token={value}"
     raise TemplateError(f"unknown parameter kind {kind}")
 
 
-def render(template: Template, locale: str, params: dict[str, object]) -> tuple[str, str]:
+def render(template: Template, locale: str, params: dict[str, object], *, reveal: bool = False) -> tuple[str, str]:
+    """Rendered (title, body). Secret parameters stay ``REDACTED`` unless ``reveal`` (send time only)."""
     unknown = set(params) - set(template.params)
     if unknown:
         raise TemplateError(f"unknown parameters for {template.key}: {sorted(unknown)}")
@@ -385,6 +440,6 @@ def render(template: Template, locale: str, params: dict[str, object]) -> tuple[
     if missing:
         raise TemplateError(f"missing parameters for {template.key}: {sorted(missing)}")
     locale = locale if locale in template.texts else "en"
-    values = {name: _format_param(kind, params[name], locale) for name, kind in template.params.items()}
+    values = {name: _format_param(kind, params[name], locale, reveal=reveal) for name, kind in template.params.items()}
     title, body = template.texts[locale]
     return title.format(**values), body.format(**values)

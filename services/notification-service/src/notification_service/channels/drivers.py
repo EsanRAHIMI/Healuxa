@@ -2,8 +2,8 @@
 
 - ``log``: records that the message would be sent (ids and channel only) and sends nothing. Default.
 - ``disabled``: the channel is off; deliveries are recorded as skipped.
-- ``smtp`` (email): real delivery through an SMTP relay. Requires ``ALLOW_REAL_DELIVERY=true`` and a
-  ``ContactResolver`` able to find addresses.
+- ``smtp`` (email): real delivery through an SMTP relay. Requires ``ALLOW_REAL_DELIVERY=true``;
+  addresses come from identity-service at send time (``channels/contacts.py``).
 - ``native`` (push): APNs + FCM HTTP v1 (``channels/push.py``). Requires ``ALLOW_REAL_DELIVERY=true``.
 SMS and WhatsApp providers plug in by implementing ``ChannelDriver`` and registering a factory in
 ``REAL_DRIVERS``; none ships yet, so selecting one fails at startup instead of silently dropping.
@@ -12,8 +12,10 @@ SMS and WhatsApp providers plug in by implementing ``ChannelDriver`` and registe
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import smtplib
+from pathlib import Path
 from collections.abc import Callable
 from email.message import EmailMessage
 
@@ -26,6 +28,8 @@ from notification_service.channels.base import (
     PermanentDeliveryError,
     TransientDeliveryError,
 )
+from healuxa_py_common.config import PRODUCTION_ENVS
+
 from notification_service.config import Settings
 
 logger = logging.getLogger(__name__)
@@ -37,9 +41,11 @@ class LogDriver:
     name = "log"
     enabled = True
 
-    def __init__(self, channel: str) -> None:
+    def __init__(self, channel: str, capture_dir: str = "") -> None:
         self.channel = channel
         self.sent: list[OutboundMessage] = []
+        # Local smoke tests read messages (e.g. a reset link) from here instead of from logs.
+        self._capture = Path(capture_dir) if capture_dir else None
 
     async def send(self, message: OutboundMessage) -> DeliveryResult:
         if self.channel == "push" and not message.device_tokens:
@@ -52,6 +58,11 @@ class LogDriver:
             message.user_id,
         )
         self.sent.append(message)
+        if self._capture is not None:
+            self._capture.mkdir(parents=True, exist_ok=True)
+            record = {"delivery_id": message.delivery_id, "user_id": message.user_id, "channel": self.channel,
+                      "locale": message.locale, "title": message.title, "body": message.body}
+            (self._capture / f"{message.delivery_id}.json").write_text(json.dumps(record, ensure_ascii=False))
         return DeliveryResult(provider_ref=f"log:{message.delivery_id}")
 
 
@@ -132,11 +143,14 @@ class DriverRegistry:
     @classmethod
     def from_settings(cls, settings: Settings, contacts: ContactResolver | None = None) -> DriverRegistry:
         contacts = contacts or NoContactResolver()
+        capture = settings.log_driver_capture_dir
+        if capture and settings.app_env.lower() in PRODUCTION_ENVS:
+            raise ValueError("LOG_DRIVER_CAPTURE_DIR is for local development only; unset it in production")
         drivers: dict[str, ChannelDriver] = {}
         for channel in EXTERNAL_CHANNELS:
             choice = getattr(settings, f"{channel}_driver").lower()
             if choice == "log":
-                drivers[channel] = LogDriver(channel)
+                drivers[channel] = LogDriver(channel, capture)
             elif choice == "disabled":
                 drivers[channel] = DisabledDriver(channel)
             elif (channel, choice) in REAL_DRIVERS:

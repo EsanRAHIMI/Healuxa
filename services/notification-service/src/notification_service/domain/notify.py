@@ -50,14 +50,23 @@ async def notify(
     channels: tuple[str, ...] | None = None,
     locale: str | None = None,
 ) -> NotifyResult:
-    """Stage a notification in the caller's transaction (the caller commits)."""
+    """Stage a notification in the caller's transaction (the caller commits).
+
+    The stored title/body never contain secret parameters (see templates.REDACTED); those ride on the
+    pending delivery rows only and are re-rendered by the worker at send time."""
     template = get_template(template_key)
     preference = await prefs.load(db, recipient.tenant_id, recipient.user_id)
     use_locale = locale or preference.locale
     title, body = render(template, use_locale, params)
     wanted = tuple(c for c in (channels or template.channels) if c in CHANNELS)
 
-    decisions: dict[str, tuple[bool, str | None]] = {c: preference.allows(template.category, c) for c in wanted}
+    if template.has_secrets:
+        # Secrets never go to the inbox or push, whatever the caller asked for.
+        wanted = tuple(c for c in wanted if c in template.channels)
+    decisions: dict[str, tuple[bool, str | None]] = {
+        c: (True, None) if template.essential else preference.allows(template.category, c) for c in wanted
+    }
+    secrets = dict(params) if template.has_secrets else None
     at = now()
     notification_id = str(ULID())
     inserted = await db.scalar(
@@ -113,6 +122,7 @@ async def notify(
                     attempts=0,
                     next_attempt_at=at if status == "pending" else None,
                     skip_reason=reason,
+                    secret_params=secrets if status == "pending" else None,
                     sent_at=at if status == "sent" else None,
                     created_at=at,
                     updated_at=at,

@@ -66,6 +66,27 @@ async def get_current_principal(
     )
 
 
+async def require_service_token(
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+    db: AsyncSession = Depends(get_db),
+    redis=Depends(get_redis_client),
+) -> Principal:
+    """A mesh caller presenting a service token (POST /v1/auth/service-token). User tokens get 403."""
+    principal = await get_current_principal(credentials, db, redis)
+    if "service" not in principal.roles or "service" not in principal.permissions:
+        raise HTTPException(
+            status_code=403,
+            detail=error_response(
+                status=403,
+                code="forbidden",
+                title="Forbidden",
+                detail="Service token required",
+                trace_id=get_trace_id(),
+            ),
+        )
+    return principal
+
+
 async def require_service_auth(
     request: Request,
     db: AsyncSession = Depends(get_db),
