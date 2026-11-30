@@ -15,7 +15,7 @@ dependencies = [
     "python-ulid>=4.2.0",
     "httpx[http2]>=0.28",
     "cryptography>=43",
-    "psycopg[binary]>=3.2",
+    "psycopg[binary]>=3.3.9",
     "tzdata>=2026.6",
 ]
 
