@@ -32,6 +32,7 @@ IDENTITY_DB = os.environ.get("IDENTITY_DB", "postgresql://healuxa:dev@127.0.0.1:
 PSQL = os.environ.get("PSQL", "/opt/homebrew/opt/postgresql@16/bin/psql")
 ADMIN_ROLE = "01JROLE00000000000000002"
 RUN = uuid.uuid4().hex[:6].upper()  # keeps refs and licence numbers unique per run
+PASSWORD = f"Smk-{uuid.uuid4().hex}-Aa1"  # throwaway accounts on a local stack; random per run
 
 
 def check(response: httpx.Response, status: int = 200) -> dict:
@@ -42,14 +43,14 @@ def check(response: httpx.Response, status: int = 200) -> dict:
 
 def register(client: httpx.Client, label: str) -> tuple[dict, str, str]:
     identifier = f"{label}-{uuid.uuid4().hex[:8]}@example.com"
-    tokens = check(client.post(f"{ID}/v1/auth/register", json={"identifier": identifier, "password": "Smoke-pass-1234", "locale": "en"}), 201)
+    tokens = check(client.post(f"{ID}/v1/auth/register", json={"identifier": identifier, "password": PASSWORD, "locale": "en"}), 201)
     payload = tokens["access_token"].split(".")[1]
     sub = json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))["sub"]
     return {"Authorization": f"Bearer {tokens['access_token']}"}, sub, identifier
 
 
 def login(client: httpx.Client, identifier: str) -> dict:
-    tokens = check(client.post(f"{ID}/v1/auth/login", json={"identifier": identifier, "password": "Smoke-pass-1234"}))
+    tokens = check(client.post(f"{ID}/v1/auth/login", json={"identifier": identifier, "password": PASSWORD}))
     return {"Authorization": f"Bearer {tokens['access_token']}"}
 
 
