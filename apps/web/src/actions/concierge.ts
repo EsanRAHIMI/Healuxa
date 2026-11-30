@@ -10,6 +10,7 @@ import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { act, actionSession, invalid } from "@/lib/actions";
+import { recordConversion } from "@/lib/analytics/server";
 import { userApi } from "@/lib/api";
 import { optStr, str, type FormState } from "@/lib/forms";
 import { getT } from "@/lib/i18n";
@@ -44,6 +45,7 @@ export async function createCaseAction(_prev: FormState, fd: FormData): Promise<
         },
       }),
     );
+    await recordConversion("lead_concierge");
     target = `/${locale}/account/concierge/${created.id}?created=1`;
   });
   if (state.ok && target) redirect(target);

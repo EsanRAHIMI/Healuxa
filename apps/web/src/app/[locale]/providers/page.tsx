@@ -9,14 +9,14 @@ import { EmptyState, PageHeader } from "@/components/ui/primitives";
 import { searchProviders } from "@/lib/catalog";
 import { getT, resolveLocale } from "@/lib/i18n";
 import { LANGUAGE_CODES, PROVIDER_TYPES, oneOf, parseNear, qp } from "@/lib/query";
-import { pageMetadata } from "@/lib/seo";
+import { hasFilters, pageMetadata } from "@/lib/seo";
 
 type Props = { params: Promise<{ locale: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
 
 export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
   const locale = await resolveLocale(params);
   const t = getT(locale);
-  const filtered = Object.keys(await searchParams).length > 0;
+  const filtered = hasFilters(await searchParams);
   // Filtered result pages are not indexed separately (canonical = unfiltered directory).
   return pageMetadata(locale, "/providers", { title: t("providers.title"), description: t("providers.lead"), noindex: filtered });
 }

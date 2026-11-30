@@ -904,6 +904,10 @@ services:
       APP_VERSION: ${APP_VERSION:-}
       API_BASE_URL: http://gateway:8080/v1
       PORT: '3000'
+      # Optional, consent-gated measurement. Empty = vendor off (no banner, nothing loads). Read by the
+      # server at runtime (not inlined at build), so no build args are needed and one image serves all.
+      NEXT_PUBLIC_GA_MEASUREMENT_ID: ${NEXT_PUBLIC_GA_MEASUREMENT_ID:-}
+      NEXT_PUBLIC_META_PIXEL_ID: ${NEXT_PUBLIC_META_PIXEL_ID:-}
     expose:
     - '3000'
     depends_on:

@@ -9,14 +9,14 @@ import { getT, resolveLocale } from "@/lib/i18n";
 import { stepLabel } from "@/lib/journey";
 import { findOpenStep } from "@/lib/journey-server";
 import { qp } from "@/lib/query";
-import { pageMetadata } from "@/lib/seo";
+import { hasFilters, pageMetadata } from "@/lib/seo";
 
 type Props = { params: Promise<{ locale: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
 
 export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
   const locale = await resolveLocale(params);
   const t = getT(locale);
-  const filtered = Object.keys(await searchParams).length > 0;
+  const filtered = hasFilters(await searchParams);
   return pageMetadata(locale, "/services", { title: t("services.title"), description: t("services.lead"), noindex: filtered });
 }
 
