@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import logging
 from datetime import UTC, datetime, timedelta
@@ -10,6 +11,7 @@ from typing import Any
 from healuxa_py_common.errors import ApiError
 from healuxa_py_common.middleware.auth import Principal
 from sqlalchemy import and_, or_, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from ulid import ULID
 
@@ -64,7 +66,7 @@ class ImportJobService:
     async def create(self, db: AsyncSession, principal: Principal, filename: str, content: bytes) -> CatalogImportJob:
         """Parses and dry-runs the file; nothing in the catalogue changes. Raises 422 for unreadable files."""
         try:
-            parsed = parse_file(filename, content)
+            parsed = await asyncio.to_thread(parse_file, filename, content)
         except ImportFileError as exc:
             raise ApiError(
                 status=422,
@@ -108,6 +110,12 @@ class ImportJobService:
         if job.created_at + COMMIT_WINDOW < _now():
             raise conflict("This dry run is older than 24 hours; upload the file again")
         report = await self._run(db, principal, job, keep=True)
+        if report.crashed:
+            # Not the file's fault (e.g. a deadlock): keep the job committable and let staff retry.
+            await db.rollback()
+            raise ApiError(
+                status=503, code="service_unavailable", title="Service unavailable", detail="The import could not finish; nothing was written. Try again."
+            )
         if report.ok:
             _store_report(job, report, [], job.summary.get("row_count", 0))
             job.status = "committed"
@@ -126,11 +134,19 @@ class ImportJobService:
         """Runs the import in a savepoint: rolled back for a dry run or on any error, kept on success."""
         savepoint = await db.begin_nested()
         try:
-            report = await CatalogImporter(db, principal, job.id, job.rows or {}).run()
+            report = await CatalogImporter(db, principal, job.id, job.rows or {}, lock_rows=keep).run()
+        except IntegrityError as exc:
+            # A uniqueness rule the row checks do not cover (e.g. two facilities swapping licences).
+            await savepoint.rollback()
+            report = Report()
+            constraint = getattr(getattr(exc.orig, "__cause__", None), "constraint_name", None) or "a uniqueness rule"
+            report.error(None, None, None, f"The file conflicts with existing data ({constraint}); nothing was written.")
+            return report
         except Exception:
             await savepoint.rollback()
             log.exception("catalog import %s crashed", job.id)
             report = Report()
+            report.crashed = True
             report.error(None, None, None, "The import stopped on an unexpected error; nothing was written. Contact engineering.")
             return report
         if keep and report.ok:

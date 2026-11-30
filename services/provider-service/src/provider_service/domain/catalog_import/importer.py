@@ -53,6 +53,7 @@ class Report:
     error_count: int = 0
     warning_count: int = 0
     summary: dict[str, dict[str, int]] = field(default_factory=dict)
+    crashed: bool = False  # stopped on an unexpected error, not on the file's content
     _error_rows: set[tuple[str, int]] = field(default_factory=set)
 
     def _add(self, severity: str, sheet: str | None, row: int | None, column: str | None, message: str) -> None:
@@ -123,7 +124,11 @@ def _dates_overlap(a_from: date, a_until: date | None, b_from: date, b_until: da
 
 
 class CatalogImporter:
-    def __init__(self, db: AsyncSession, principal: Principal, job_id: str, raw: dict[str, list[dict[str, Any]]]) -> None:
+    def __init__(
+        self, db: AsyncSession, principal: Principal, job_id: str, raw: dict[str, list[dict[str, Any]]], *, lock_rows: bool = False
+    ) -> None:
+        # At commit the matched rows are locked, so concurrent staff edits cannot be overwritten from stale state.
+        self.lock_rows = lock_rows
         self.db = db
         self.principal = principal
         self.tenant = principal.tenant_id
@@ -214,11 +219,11 @@ class CatalogImporter:
             | self._refs("availability", "practitioner_ref")
         )
         if facility_refs:
-            for f in await db.scalars(select(Facility).where(Facility.tenant_id == tenant, Facility.external_ref.in_(facility_refs))):
+            for f in await db.scalars(self._locked(select(Facility).where(Facility.tenant_id == tenant, Facility.external_ref.in_(facility_refs)))):
                 self.facilities[f.external_ref] = f
                 self.facility_by_id[f.id] = f
         if branch_refs:
-            for b in await db.scalars(select(Branch).where(Branch.tenant_id == tenant, Branch.external_ref.in_(branch_refs))):
+            for b in await db.scalars(self._locked(select(Branch).where(Branch.tenant_id == tenant, Branch.external_ref.in_(branch_refs)))):
                 self.branches[b.external_ref] = b
             missing = {b.facility_id for b in self.branches.values()} - set(self.facility_by_id)
             if missing:
@@ -229,7 +234,7 @@ class CatalogImporter:
                 for w in await db.scalars(select(OperatingHoursWindow).where(OperatingHoursWindow.branch_id.in_(branch_ids))):
                     self.windows[w.branch_id].append((w.weekday, w.start_minute, w.end_minute))
         if provider_refs:
-            for p in await db.scalars(select(Provider).where(Provider.tenant_id == tenant, Provider.external_ref.in_(provider_refs))):
+            for p in await db.scalars(self._locked(select(Provider).where(Provider.tenant_id == tenant, Provider.external_ref.in_(provider_refs)))):
                 self.providers[p.external_ref] = p
             provider_ids = [p.id for p in self.providers.values()]
             if provider_ids:
@@ -244,7 +249,7 @@ class CatalogImporter:
         offering_refs = self._refs("offerings", "external_ref")
         if offering_refs:
             for o in await db.scalars(
-                select(ServiceOffering).where(ServiceOffering.tenant_id == tenant, ServiceOffering.external_ref.in_(offering_refs))
+                self._locked(select(ServiceOffering).where(ServiceOffering.tenant_id == tenant, ServiceOffering.external_ref.in_(offering_refs)))
             ):
                 self.offerings[o.external_ref] = o
         licences = {(r.values["license_authority"], r.values["license_number"].strip()) for r in self.rows["facilities"]}
@@ -257,6 +262,9 @@ class CatalogImporter:
                 self.licence_owner[(f.license_authority, f.license_number)] = f
                 self.facility_by_id.setdefault(f.id, f)
 
+    def _locked(self, stmt):
+        return stmt.with_for_update() if self.lock_rows else stmt
+
     # ── Helpers ─────────────────────────────────────────────────────────────────────────────
 
     def _resolve(self, index: dict[str, Any], kind: str, row: Row, column: str):
@@ -267,6 +275,9 @@ class CatalogImporter:
         found = index.get(ref)
         if found is None:
             self.report.error(row.sheet, row.number, column, f"'{ref}' is not in the {kind} sheet and was not imported before")
+        elif kind == "practitioners" and found.user_id is not None:
+            self.report.error(row.sheet, row.number, column, f"'{ref}' has been claimed by the practitioner; it is managed in the practitioner portal")
+            return None
         return found
 
     def _audit(self, entity_type: str, entity_id: str, ref: str | None, action: str, detail: dict[str, Any] | None = None) -> None:
@@ -326,6 +337,9 @@ class CatalogImporter:
             problems = False
             if v["verified"] and not v["verification_ref"]:
                 self.report.error(row.sheet, row.number, "verification_ref", "is required when verified is yes")
+                problems = True
+            if v["verified"] and existing is not None and existing.verification_status == "rejected":
+                self.report.error(row.sheet, row.number, "verified", "staff rejected this facility at review; resolve it in the admin console, not by import")
                 problems = True
             owner = self.licence_owner.get(licence)
             if owner is not None and (existing is None or owner.id != existing.id):
@@ -525,6 +539,8 @@ class CatalogImporter:
                 problems.append(("license_number" if authority else "license_authority", "license_authority and license_number go together"))
             if v["license_valid_from"] and v["license_valid_until"] and v["license_valid_until"] < v["license_valid_from"]:
                 problems.append(("license_valid_until", "must not be before license_valid_from"))
+            if v["verified"] and existing is not None and existing.verification_status == "rejected":
+                problems.append(("verified", "staff rejected this practitioner at review; resolve it in the admin console, not by import"))
             if v["verified"]:
                 if not v["verification_ref"]:
                     problems.append(("verification_ref", "is required when verified is yes"))
@@ -546,6 +562,11 @@ class CatalogImporter:
                 )
                 if credential is not None and credential.status == "rejected" and v["verified"]:
                     problems.append(("license_number", "this licence was rejected at review; it cannot be imported as verified"))
+                if credential is not None and credential.status == "verified" and not v["verified"]:
+                    for k in ("valid_from", "valid_until"):
+                        new = v[f"license_{k}"]
+                        if new is not None and new != getattr(credential, k):
+                            problems.append((f"license_{k}", "changes a verified licence; set verified = yes with a verification_ref to confirm it"))
             if problems:
                 for column, message in problems:
                     self.report.error(row.sheet, row.number, column, message)
@@ -600,11 +621,9 @@ class CatalogImporter:
                     self.credentials[provider.id].append(credential)
                     changes["license"] = f"{authority} {number}"
                 else:
-                    changes.update(
-                        {f"license_{k}": str(val) for k, val in self._assign(
-                            credential, {"valid_from": v["license_valid_from"], "valid_until": v["license_valid_until"]}
-                        ).items()}
-                    )
+                    # A blank date cell keeps the recorded date: an import never widens a licence's validity.
+                    dates = {k: v[f"license_{k}"] for k in ("valid_from", "valid_until") if v[f"license_{k}"] is not None}
+                    changes.update({f"license_{k}": str(val) for k, val in self._assign(credential, dates).items()})
                 if v["verified"] and credential.status != "verified":
                     credential.status = "verified"
                     credential.reviewed_by = self.actor

@@ -7,6 +7,7 @@ documentation (`docs/catalog-import.md`) is checked against it by a test.
 
 from __future__ import annotations
 
+import math
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -293,10 +294,18 @@ def _bool(column: Column, value: Any) -> bool:
 def _number(column: Column, value: Any, *, integer: bool) -> int | float:
     if isinstance(value, bool):
         raise CellError("must be a number")
-    try:
-        number = float(str(value).strip().replace(",", "")) if not isinstance(value, int | float) else float(value)
-    except ValueError as exc:
-        raise CellError("must be a number") from exc
+    if isinstance(value, int | float):
+        number = float(value)
+    else:
+        text = str(value).strip()
+        if re.fullmatch(r"-?\d{1,3}(,\d{3})+(\.\d+)?", text):
+            text = text.replace(",", "")  # thousands separators only; "12,5" stays an error
+        try:
+            number = float(text)
+        except ValueError as exc:
+            raise CellError("must be a number") from exc
+    if math.isnan(number) or math.isinf(number):
+        raise CellError("must be a number")
     if integer:
         if not number.is_integer():
             raise CellError("must be a whole number")

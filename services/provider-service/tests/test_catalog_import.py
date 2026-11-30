@@ -225,8 +225,11 @@ async def test_unexpected_error_mid_import_writes_nothing(client: AsyncClient, m
     monkeypatch.setattr(importer_module.CatalogImporter, "_practitioners", boom)
     before = await _counts()
     response = await client.post(f"/v1/admin/catalog-imports/{job['id']}/commit", headers=importer())
-    assert response.status_code == 422
+    assert response.status_code == 503
     assert await _counts() == before
+    # Not the file's fault: the job stays committable and a retry applies it.
+    monkeypatch.undo()
+    assert (await _commit(client, job["id"]))["status"] == "committed"
 
 
 async def test_commit_is_single_use(client: AsyncClient) -> None:
@@ -352,3 +355,50 @@ async def test_imported_offering_has_a_scheduling_context_without_owner(client: 
     assert body["bookable"] is True
     assert body["provider"]["user_id"] is None
     assert len(body["availability_rules"]) == 5 and len(body["operating_hours"]) == 7
+
+
+# ── Review follow-ups ────────────────────────────────────────────────────────────────────────
+
+
+async def test_blank_licence_dates_keep_the_recorded_expiry(client: AsyncClient) -> None:
+    sheets = example_catalog(facilities=1, practitioners=1, services=1)
+    expiry = sheets["practitioners"][0]["license_valid_until"]
+    await _commit(client, (await _dry_run(client, sheets))["id"])
+    sheets["practitioners"][0]["license_valid_until"] = None
+    await _commit(client, (await _dry_run(client, sheets))["id"])
+    async with SessionLocal() as db:
+        credential = await db.scalar(select(Credential).where(Credential.number == "EXAMPLE-P-0001"))
+        assert str(credential.valid_until) == expiry
+
+
+async def test_verified_licence_dates_change_only_with_verification(client: AsyncClient) -> None:
+    sheets = example_catalog(facilities=1, practitioners=1, services=1)
+    await _commit(client, (await _dry_run(client, sheets))["id"])
+    sheets["practitioners"][0].update(verified="no", verification_ref=None, license_valid_until="2099-12-31")
+    job = await _dry_run(client, sheets)
+    assert ("practitioners", 2, "license_valid_until") in {(i["sheet"], i["row"], i["column"]) for i in _issues(job)}
+
+
+async def test_claimed_profile_is_protected_on_every_sheet(client: AsyncClient) -> None:
+    await _commit(client, (await _dry_run(client, example_catalog(facilities=1, practitioners=1, services=1)))["id"])
+    async with SessionLocal() as db:
+        provider = await db.scalar(select(Provider).where(Provider.external_ref == "EX-PR-1"))
+        provider.user_id = new_user()
+        await db.commit()
+    later = {
+        "services": [{"external_ref": "EX-SV-X", "name": "Example Extra", "category": "consultation", "duration_minutes": 15}],
+        "offerings": [{"external_ref": "EX-OF-X", "service_ref": "EX-SV-X", "practitioner_ref": "EX-PR-1", "branch_ref": "EX-BR-1", "price_type": "on_request"}],
+    }
+    job = await _dry_run(client, later)
+    assert job["status"] == "invalid"
+    assert any("claimed" in i["message"] for i in _issues(job, "offerings"))
+
+
+async def test_import_cannot_override_a_staff_rejection(client: AsyncClient) -> None:
+    await _commit(client, (await _dry_run(client, example_catalog(facilities=1, practitioners=1, services=1, verified=False)))["id"])
+    async with SessionLocal() as db:
+        facility = await db.scalar(select(Facility).where(Facility.external_ref == "EX-FAC-1"))
+        facility.verification_status = "rejected"
+        await db.commit()
+    job = await _dry_run(client, example_catalog(facilities=1, practitioners=1, services=1))
+    assert ("facilities", 2, "verified") in {(i["sheet"], i["row"], i["column"]) for i in _issues(job)}

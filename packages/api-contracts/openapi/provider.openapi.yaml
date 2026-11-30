@@ -953,6 +953,11 @@ paths:
           content:
             application/json:
               schema: { $ref: "./_shared/components.yaml#/components/schemas/Error" }
+        "503":
+          description: The import stopped on an unexpected error (not the file's content); nothing was written and the job can be committed again.
+          content:
+            application/json:
+              schema: { $ref: "./_shared/components.yaml#/components/schemas/Error" }
 components:
   securitySchemes:
     bearerAuth:

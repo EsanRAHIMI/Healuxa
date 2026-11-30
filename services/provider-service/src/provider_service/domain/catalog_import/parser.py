@@ -33,6 +33,8 @@ MAX_ARCHIVE_ENTRIES = 500
 MAX_ROWS_PER_SHEET = 5_000
 MAX_TOTAL_ROWS = 20_000
 MAX_COLUMNS = 40
+# Rows read per sheet including blank ones (spreadsheets often carry formatted empty rows).
+MAX_SCANNED_ROWS = 50_000
 MAX_CELL_CHARS = 4_000
 FORMATS = ("xlsx", "csv", "zip")
 
@@ -144,7 +146,15 @@ def _read_xlsx(content: bytes, parsed: ParsedFile) -> None:
             sheet_name = normalise_header(worksheet.title)
             if sheet_name in IGNORED_SHEETS:
                 continue
-            rows = worksheet.iter_rows(values_only=True)
+            # Bound the sheet before reading: read-only openpyxl pads to the declared dimension, so a tiny
+            # file can claim a million rows or columns.
+            declared_rows = worksheet.max_row or 0
+            if declared_rows > MAX_SCANNED_ROWS:
+                parsed.errors.append(
+                    _file_error(f"Sheet '{worksheet.title}' spans {declared_rows} rows. Delete the empty rows below the data, or split the file.", sheet=sheet_name)
+                )
+                continue
+            rows = worksheet.iter_rows(values_only=True, max_col=MAX_COLUMNS + 1, max_row=MAX_SCANNED_ROWS)
             _collect(sheet_name, rows, parsed, source=worksheet.title)
     finally:
         workbook.close()
@@ -172,13 +182,13 @@ def _read_csv(sheet_name: str, content: bytes, parsed: ParsedFile) -> None:
     if "\x00" in text:
         parsed.errors.append(_file_error(f"{sheet_name}: the CSV contains binary data.", sheet=sheet_name))
         return
-    try:
-        dialect = csv.Sniffer().sniff(text[:4096], delimiters=",;\t")
-    except csv.Error:
-        dialect = csv.excel
+    # The delimiter comes from the header line only (data cells such as "en; ar" or O'Brien must not
+    # steer it); quoting is always the standard double quote.
+    header = text.split("\n", 1)[0]
+    delimiter = max((",", ";", "\t"), key=header.count) if any(d in header for d in ",;\t") else ","
     csv.field_size_limit(MAX_CELL_CHARS * 2)
     try:
-        _collect(sheet_name, csv.reader(io.StringIO(text, newline=""), dialect), parsed, source=sheet_name)
+        _collect(sheet_name, csv.reader(io.StringIO(text, newline=""), delimiter=delimiter, quotechar='"'), parsed, source=sheet_name)
     except csv.Error as exc:
         parsed.errors.append(_file_error(f"{sheet_name}: the CSV is malformed ({exc}).", sheet=sheet_name))
 

@@ -12,7 +12,12 @@ export const dynamic = "force-dynamic";
 export async function POST(request: Request) {
   const guard = await guardRequest(request, { write: true });
   if (guard instanceof Response) return guard;
-  const filename = decodeURIComponent(request.headers.get("x-filename") ?? "");
+  let filename = "";
+  try {
+    filename = decodeURIComponent(request.headers.get("x-filename") ?? "");
+  } catch {
+    // malformed percent-encoding: rejected below like any other bad name
+  }
   if (!IMPORT_FILENAME_RE.test(filename)) return Response.json({ code: "unprocessable", errors: [{ field: "file", code: "unsupported_format" }] }, { status: 422 });
   const declared = Number(request.headers.get("content-length") ?? "NaN");
   if (Number.isFinite(declared) && declared > MAX_IMPORT_BYTES) return Response.json({ code: "too_large" }, { status: 413 });

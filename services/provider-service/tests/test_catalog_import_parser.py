@@ -178,3 +178,34 @@ def test_time_and_weekday_coercion() -> None:
     values, errors = coerce_row(SHEET_BY_NAME["opening_hours"], {"branch_ref": "EX-BR-1", "weekday": "Monday", "open": "9:30", "close": "24:00"})
     assert errors == []
     assert (values["weekday"], values["open"], values["close"]) == (0, 570, 1440)
+
+
+def test_csv_delimiter_comes_from_the_header_not_the_data() -> None:
+    rows = example_catalog()["practitioners"]  # cells such as "en; ar" contain semicolons
+    parsed = parse_file("practitioners.csv", to_csv("practitioners", rows))
+    assert parsed.errors == []
+    assert parsed.sheets["practitioners"][0]["values"]["languages"] == "en; ar"
+
+
+def test_sheet_with_a_huge_declared_range_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(parser, "MAX_SCANNED_ROWS", 100)
+    book = Workbook()
+    page = book.active
+    page.title = "services"
+    page.append(SHEET_BY_NAME["services"].headers)
+    page.cell(row=5000, column=1, value="EX-FAR")
+    buffer = io.BytesIO()
+    book.save(buffer)
+    parsed = parse_file("far.xlsx", buffer.getvalue())
+    assert any("spans 5000 rows" in e["message"] for e in parsed.errors)
+
+
+def test_nan_and_ambiguous_commas_are_not_numbers() -> None:
+    sheet = SHEET_BY_NAME["offerings"]
+    base = {"external_ref": "EX", "service_ref": "S", "practitioner_ref": "P", "branch_ref": "B", "price_type": "fixed"}
+    _, errors = coerce_row(sheet, {**base, "professional_fee_minor": "nan"})
+    assert dict(errors)["professional_fee_minor"] == "must be a number"
+    _, errors = coerce_row(sheet, {**base, "professional_fee_minor": "12,5"})
+    assert "professional_fee_minor" in dict(errors)
+    values, errors = coerce_row(sheet, {**base, "professional_fee_minor": "50,000"})
+    assert errors == [] and values["professional_fee_minor"] == 50000
