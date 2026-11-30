@@ -225,7 +225,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
           // Cleartext only for local development/E2E builds that talk to http://10.0.2.2.
           usesCleartextTraffic: IS_LOCAL,
           // Google Play requires a recent target API level for new apps and updates.
-          compileSdkVersion: 36,
+          compileSdkVersion: 37, // RN 0.88 / Expo SDK 58 libraries require API 37 to compile.
           targetSdkVersion: 36,
         },
         // iOS 27 terminates apps built with the iOS 27 SDK that have not adopted the UIKit scene life
