@@ -27,6 +27,7 @@ RSA_KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
 EC_PEM = EC_KEY.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()).decode()
 RSA_PEM = RSA_KEY.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()).decode()
 ACCOUNT = json.dumps({"client_email": "push@test.iam.example", "project_id": "healuxa-test", "private_key": RSA_PEM, "token_uri": "https://oauth.test/token"})
+APNS_HOSTS = {"api.push.apple.com", "api.sandbox.push.apple.com"}
 IOS, ANDROID = "a" * 64, "fcm-registration-token-0001"
 
 
@@ -62,7 +63,7 @@ class FakeProviders:
             jwt = _verify(form["assertion"], RSA_KEY.public_key())
             assert jwt["claims"]["scope"].endswith("firebase.messaging") and jwt["claims"]["aud"] == "https://oauth.test/token"
             return httpx.Response(200, json={"access_token": "ya29.test", "expires_in": 3600})
-        if request.url.host.endswith("push.apple.com"):
+        if request.url.host in APNS_HOSTS:
             jwt = _verify(request.headers["authorization"].split(" ", 1)[1], EC_KEY.public_key())
             assert jwt["header"] == {"alg": "ES256", "kid": "KEY123"} and jwt["claims"]["iss"] == "TEAM123"
             assert request.headers["apns-topic"] == "ae.healuxa.app" and request.headers["apns-push-type"] == "alert"
@@ -101,7 +102,7 @@ async def test_sends_to_apns_and_fcm_with_signed_credentials() -> None:
     fake = FakeProviders()
     result = await _driver(fake).send(_message(PushDevice("ios", IOS), PushDevice("android", ANDROID)))
     assert result.provider_ref == "push:2/2" and result.invalid_tokens == ()
-    apns = next(r for r in fake.requests if r.url.host.endswith("push.apple.com"))
+    apns = next(r for r in fake.requests if r.url.host in APNS_HOSTS)
     assert apns.url.host == "api.push.apple.com" and json.loads(apns.content)["aps"]["alert"]["title"] == "Booking confirmed"
     # Same event, recipient and device give the same apns-id, so a retry collapses instead of showing twice.
     again = FakeProviders()
@@ -115,7 +116,7 @@ async def test_provider_tokens_are_reused() -> None:
     for _ in range(3):
         await driver.send(_message(PushDevice("android", ANDROID), PushDevice("ios", IOS)))
     assert fake.token_calls == 1
-    bearers = {r.headers["authorization"] for r in fake.requests if r.url.host.endswith("push.apple.com")}
+    bearers = {r.headers["authorization"] for r in fake.requests if r.url.host in APNS_HOSTS}
     assert len(bearers) == 1
 
 
