@@ -22,6 +22,14 @@ class Settings(ServiceSettings):
     login_max_attempts: int = 5
     lockout_seconds: int = 900
     nats_enabled: bool = False
+    # Password reset (POST /v1/auth/password-reset). Tokens are single use and expire quickly; requests
+    # are rate limited per identifier and per client IP (fixed windows in Redis).
+    password_reset_ttl_seconds: int = 1800
+    password_reset_window_seconds: int = 3600
+    password_reset_max_per_identifier: int = 5
+    password_reset_max_per_ip: int = 20
+    # notification-service delivers the reset e-mail (POST /v1/notifications/send, service token).
+    notification_service_url: str = "http://localhost:8022"
     service_auth_client_id: str = "healuxa-internal"
     service_auth_client_secret: str = "dev-service-secret-change-me"
 

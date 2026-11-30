@@ -254,10 +254,14 @@ components:
         template: { type: string, description: Template key from the service's catalog. }
         data:
           type: object
-          description: Template parameters only (ids, enum values, timestamps; strings ≤ 200 chars). Unknown keys are rejected.
+          description: >
+            Template parameters only (ids, enum values, timestamps; strings ≤ 200 chars). Unknown keys are
+            rejected. One exception: `account.password_reset` takes `link` = the reset token; it is kept on
+            the e-mail delivery only until sent, never in the notification, the inbox, logs or events.
           additionalProperties: true
         entity_type: { oneOf: [{ $ref: "#/components/schemas/EntityType" }, { type: "null" }] }
         entity_id: { type: [string, "null"] }
+        locale: { type: [string, "null"], enum: [en, ar, fa, null], description: Message language; defaults to the recipient's preference. }
     SendResult:
       type: object
       additionalProperties: false

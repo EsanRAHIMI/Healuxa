@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header, Request, Response, status
+from fastapi import APIRouter, BackgroundTasks, Depends, Header, Request, Response, status
 from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
@@ -15,6 +15,7 @@ from identity_service.api.deps import (
     get_redis_client,
     require_service_auth,
 )
+from identity_service.domain import password_reset
 from identity_service.domain.auth_service import auth_service
 from identity_service.domain.idempotency import validate_idempotency_key
 from identity_service.domain.schemas import (
@@ -22,6 +23,8 @@ from identity_service.domain.schemas import (
     IntrospectRequest,
     IntrospectionResponse,
     LoginRequest,
+    PasswordResetConfirm,
+    PasswordResetRequest,
     RefreshRequest,
     RegisterRequest,
     TokenResponse,
@@ -116,4 +119,29 @@ async def auth_delete_account(
 ) -> Response:
     """Permanently deletes the caller's account (re-authenticated with the password)."""
     await auth_service.delete_account(db, redis, user_id=principal.user_id, password=body.password)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post("/password-reset", status_code=status.HTTP_202_ACCEPTED)
+async def auth_password_reset(
+    body: PasswordResetRequest,
+    request: Request,
+    background: BackgroundTasks,
+    redis=Depends(get_redis_client),
+) -> Response:
+    """Always 202: the e-mail (if an account exists) is prepared after the response is sent."""
+    identifier = password_reset.normalise_identifier(body.identifier)
+    await password_reset.enforce_rate_limit(redis, identifier=identifier, ip=get_client_ip(request))
+    background.add_task(password_reset.run_reset_request, identifier, body.locale)
+    return Response(status_code=status.HTTP_202_ACCEPTED)
+
+
+@router.post("/password-reset/confirm", status_code=status.HTTP_204_NO_CONTENT)
+async def auth_password_reset_confirm(
+    body: PasswordResetConfirm,
+    db: AsyncSession = Depends(get_db),
+    redis=Depends(get_redis_client),
+) -> Response:
+    """Sets a new password with a single-use reset token and signs out every session."""
+    await password_reset.confirm_reset(db, redis, token=body.token, password=body.password)
     return Response(status_code=status.HTTP_204_NO_CONTENT)

@@ -22,6 +22,7 @@ _TRUNCATE_SQL = text(
     """
     TRUNCATE TABLE
         outbox_events,
+        password_reset_tokens,
         idempotency_records,
         login_history,
         user_roles,

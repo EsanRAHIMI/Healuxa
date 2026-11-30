@@ -1,0 +1,50 @@
+"""Service-to-service endpoints. The production gateway refuses ``/v1/internal/*`` from the internet
+(infrastructure/production/gateway/nginx.conf); callers present a service token."""
+
+from __future__ import annotations
+
+from typing import Literal
+
+from fastapi import APIRouter, Depends, Query
+from healuxa_py_common.errors import ApiError
+from healuxa_py_common.middleware.auth import Principal
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from identity_service.api.deps import get_db, require_service_token
+from identity_service.domain.password_reset import is_email
+from identity_service.domain.schemas import ContactResponse
+from identity_service.infra.models import User
+
+router = APIRouter(prefix="/v1/internal", tags=["internal"])
+
+
+def _phone(identifier: str) -> str | None:
+    """E.164 form of a phone identifier (``+971 50 123 4567`` → ``+971501234567``), else None."""
+    compact = "".join(ch for ch in identifier if ch not in " ()-")
+    digits = compact.removeprefix("+")
+    if compact.startswith("+") and digits.isdigit() and 7 <= len(digits) <= 15:
+        return compact
+    return None
+
+
+@router.get("/users/{user_id}/contact", response_model=ContactResponse, operation_id="getUserContact")
+async def get_user_contact(
+    user_id: str,
+    channel: Literal["email", "sms"] = Query(...),
+    db: AsyncSession = Depends(get_db),
+    principal: Principal = Depends(require_service_token),
+) -> ContactResponse:
+    """The one address for ``channel`` (e-mail or phone), read at send time. 404 when there is none."""
+    user = await db.scalar(
+        select(User).where(User.id == user_id, User.tenant_id == principal.tenant_id, User.status == "active")
+    )
+    address = None
+    if user is not None:
+        if channel == "email" and is_email(user.identifier):
+            address = user.identifier
+        elif channel == "sms":
+            address = _phone(user.identifier)
+    if address is None:
+        raise ApiError(status=404, code="not_found", title="Not found", detail="No contact for this channel")
+    return ContactResponse(channel=channel, address=address)

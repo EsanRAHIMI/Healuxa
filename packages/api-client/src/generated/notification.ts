@@ -202,12 +202,17 @@ export interface components {
             channels?: components["schemas"]["Channel"][];
             /** @description Template key from the service's catalog. */
             template: string;
-            /** @description Template parameters only (ids, enum values, timestamps; strings ≤ 200 chars). Unknown keys are rejected. */
+            /** @description Template parameters only (ids, enum values, timestamps; strings ≤ 200 chars). Unknown keys are rejected. One exception: `account.password_reset` takes `link` = the reset token; it is kept on the e-mail delivery only until sent, never in the notification, the inbox, logs or events. */
             data?: {
                 [key: string]: unknown;
             };
             entity_type?: components["schemas"]["EntityType"] | null;
             entity_id?: string | null;
+            /**
+             * @description Message language; defaults to the recipient's preference.
+             * @enum {string|null}
+             */
+            locale?: "en" | "ar" | "fa" | null;
         };
         SendResult: {
             notification_id: components["schemas"]["Id"];

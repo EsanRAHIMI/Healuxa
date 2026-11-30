@@ -1,11 +1,16 @@
 from __future__ import annotations
 
+from typing import Annotated, Literal
+
 from pydantic import BaseModel, Field, field_validator
+
+# One password policy for registration and password reset.
+NewPassword = Annotated[str, Field(min_length=8)]
 
 
 class RegisterRequest(BaseModel):
     identifier: str = Field(min_length=3, max_length=320)
-    password: str = Field(min_length=8)
+    password: NewPassword
     locale: str | None = None
 
     @field_validator("locale")
@@ -73,3 +78,19 @@ class DeleteAccountRequest(BaseModel):
     """Password re-confirmation for self-service account deletion."""
 
     password: str = Field(min_length=1, max_length=256)
+
+
+class PasswordResetRequest(BaseModel):
+    identifier: str = Field(min_length=3, max_length=320)
+    #: language of the e-mail and of the link's page; defaults to the account's locale
+    locale: Literal["en", "ar", "fa"] | None = None
+
+
+class PasswordResetConfirm(BaseModel):
+    token: str = Field(min_length=20, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
+    password: NewPassword
+
+
+class ContactResponse(BaseModel):
+    channel: Literal["email", "sms"]
+    address: str
