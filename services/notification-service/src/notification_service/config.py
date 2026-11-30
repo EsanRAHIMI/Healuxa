@@ -40,5 +40,14 @@ class Settings(ServiceSettings):
     smtp_from: str = "Healuxa <no-reply@healuxa.com>"
     smtp_starttls: bool = True
 
+    # Native push (PUSH_DRIVER=native). APNs token auth: the .p8 key's PEM text (newlines may be
+    # written as \\n), its key id and the Apple team id. FCM: the service-account JSON.
+    apns_key_p8: str = ""
+    apns_key_id: str = ""
+    apns_team_id: str = ""
+    apns_bundle_id: str = "ae.healuxa.app"
+    apns_use_sandbox: bool = False
+    fcm_service_account_json: str = ""
+
 
 settings = Settings()

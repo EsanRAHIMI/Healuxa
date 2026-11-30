@@ -110,7 +110,7 @@ export async function proxy(request: NextRequest) {
 export const config = {
   matcher: [
     {
-      source: "/((?!api/|_next/static|_next/image|favicon.ico|icon.svg|apple-icon.png|robots.txt|sitemap.xml|manifest.webmanifest|.*\\.[a-z0-9]{2,5}$).*)",
+      source: "/((?!api/|\\.well-known/|_next/static|_next/image|favicon.ico|icon.svg|apple-icon.png|robots.txt|sitemap.xml|manifest.webmanifest|.*\\.[a-z0-9]{2,5}$).*)",
     },
   ],
 };
