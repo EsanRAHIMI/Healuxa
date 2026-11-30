@@ -66,14 +66,17 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   name: 'Healuxa',
   slug: 'healuxa',
   owner: process.env.EXPO_OWNER,
-  version: '0.1.0',
+  version: '1.0.0',
   orientation: 'portrait',
   scheme: 'healuxa',
   userInterfaceStyle: 'automatic',
   icon: './assets/icon.png',
   ios: {
     bundleIdentifier: BUNDLE_ID,
-    buildNumber: '1',
+    appleTeamId: '4A6WSFKR2T',
+    // App Store 1.0.0: build 2 was rejected (2.1) and build 3 was prepared, so the next upload is 4.
+    // EAS production builds use remote versioning (eas.json appVersionSource) and auto-increment.
+    buildNumber: '4',
     supportsTablet: false,
     // applinks: universal links; webcredentials: password AutoFill for the sign-in form.
     associatedDomains: [`applinks:${LINK_DOMAIN}`, `webcredentials:${LINK_DOMAIN}`],
@@ -154,7 +157,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   },
   android: {
     package: BUNDLE_ID,
-    versionCode: 1,
+    versionCode: 4,
     adaptiveIcon: {
       foregroundImage: './assets/adaptive-icon.png',
       // Deep Botanical (brand palette, packages/design-tokens `brand`).
@@ -261,7 +264,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     profileBaseUrl,
     linkDomain: LINK_DOMAIN,
     supportEmail: process.env.SUPPORT_EMAIL ?? 'privacy@healuxa.ae',
-    privacyPolicyUrl: process.env.PRIVACY_POLICY_URL ?? `https://${LINK_DOMAIN}/privacy`,
+    privacyPolicyUrl: process.env.PRIVACY_POLICY_URL ?? `https://${LINK_DOMAIN}/en/legal/privacy`,
     features: {
       push: process.env.FEATURE_PUSH !== '0',
     },

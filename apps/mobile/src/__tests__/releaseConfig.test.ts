@@ -36,6 +36,19 @@ describe('production app config', () => {
     expect(plugin(cfg, 'expo-build-properties').ios?.enableSceneSupport).toBeUndefined();
   });
 
+  it('keeps the App Store release identifiers (1.0.0, build after the rejected 2 and prepared 3)', () => {
+    expect(cfg.version).toBe('1.0.0');
+    expect(cfg.ios.appleTeamId).toBe('4A6WSFKR2T');
+    expect(Number(cfg.ios.buildNumber)).toBeGreaterThanOrEqual(4);
+    expect(cfg.android.versionCode).toBeGreaterThanOrEqual(4);
+    const eas = require('../../eas.json');
+    expect(eas.submit.production.ios).toEqual({ ascAppId: '6829210376', appleTeamId: '4A6WSFKR2T' });
+  });
+
+  it('links the privacy policy to a page the web serves', () => {
+    expect(cfg.extra.privacyPolicyUrl).toBe('https://healuxa.ae/en/legal/privacy');
+  });
+
   it('uses TLS for every service URL', () => {
     const urls = Object.entries(cfg.extra).filter(([k]) => k.endsWith('BaseUrl'));
     expect(urls.length).toBeGreaterThanOrEqual(9);
