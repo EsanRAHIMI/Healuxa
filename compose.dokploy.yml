@@ -909,6 +909,8 @@ services:
       SUPPORT_PHONE: ${SUPPORT_PHONE:-}
       SUPPORT_WHATSAPP: ${SUPPORT_WHATSAPP:-}
       APP_VERSION: ${APP_VERSION:-}
+      APPLE_TEAM_ID: ${APPLE_TEAM_ID:-}
+      ANDROID_CERT_SHA256: ${ANDROID_CERT_SHA256:-}
       API_BASE_URL: http://gateway:8080/v1
       PORT: '3000'
     expose:
