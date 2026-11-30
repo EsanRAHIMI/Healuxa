@@ -61,13 +61,33 @@ describe("consent gate", () => {
   });
 });
 
+/** CSP directive -> exact list of sources. */
+function directives(csp: string): Map<string, string[]> {
+  return new Map(
+    csp
+      .split(";")
+      .map((d) => d.trim().split(/\s+/))
+      .filter((parts) => parts[0])
+      .map(([name, ...sources]) => [name!, sources]),
+  );
+}
+
 describe("CSP", () => {
+  const vendorSources = ["https://www.googletagmanager.com", "https://*.google-analytics.com", "https://*.analytics.google.com", "https://www.facebook.com"];
+
   it("allows no analytics origin unless a vendor is configured", () => {
-    const csp = buildCsp("n");
-    expect(csp).not.toMatch(/google|facebook/);
-    const on = buildCsp("n", { analytics: { ga: true, meta: true } });
-    expect(on).toMatch(/connect-src[^;]*https:\/\/\*\.google-analytics\.com/);
-    expect(on).toMatch(/img-src[^;]*https:\/\/www\.facebook\.com/);
-    expect(on).not.toMatch(/connect\.facebook\.net/);
+    for (const sources of directives(buildCsp("n")).values()) {
+      for (const v of vendorSources) expect(sources).not.toContain(v);
+    }
+  });
+
+  it("allows exactly the configured vendors' origins", () => {
+    const on = directives(buildCsp("n", { analytics: { ga: true, meta: true } }));
+    expect(on.get("connect-src")).toContain("https://*.google-analytics.com");
+    expect(on.get("img-src")).toContain("https://www.facebook.com");
+    // No Meta script origin: Meta is an image tag only.
+    for (const sources of on.values()) expect(sources).not.toContain("https://connect.facebook.net");
+    const gaOnly = directives(buildCsp("n", { analytics: { ga: true, meta: false } }));
+    expect(gaOnly.get("img-src")).not.toContain("https://www.facebook.com");
   });
 });
