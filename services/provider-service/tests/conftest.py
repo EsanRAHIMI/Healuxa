@@ -15,6 +15,8 @@ from provider_service.main import app, lifespan
 _TRUNCATE_SQL = text(
     """
     TRUNCATE TABLE
+        catalog_audit_log,
+        catalog_import_jobs,
         outbox_events,
         availability_exceptions,
         availability_rules,

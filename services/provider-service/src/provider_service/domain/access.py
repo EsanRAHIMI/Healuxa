@@ -46,7 +46,8 @@ def is_facility_staff(principal: Principal | None) -> bool:
 
 
 def owns_provider(principal: Principal | None, provider: Provider) -> bool:
-    return principal is not None and provider.user_id == principal.user_id
+    # Unclaimed (imported) profiles have no owner: nobody passes this check for them.
+    return principal is not None and provider.user_id is not None and provider.user_id == principal.user_id
 
 
 async def facility_role(db: AsyncSession, principal: Principal | None, facility_id: str) -> str | None:

@@ -135,6 +135,22 @@ async def get_manageable_provider(
     return provider
 
 
+def provider_status_payload(provider: Provider, *, previous: str | None, reason: str | None) -> dict:
+    payload = {
+        "provider_id": provider.id,
+        "previous_status": previous,
+        "status": provider.status,
+        "verification_status": provider.verification_status,
+        "reason": reason,
+        "changed_at": utcnow().isoformat(),
+    }
+    if provider.user_id:
+        # Owner id lets notification-service route provider notifications without a lookup.
+        # Unclaimed (imported) profiles have no owner yet, so the optional field is left out.
+        payload["owner_user_id"] = provider.user_id
+    return payload
+
+
 async def _stage_status_event(
     db: AsyncSession, provider: Provider, principal: Principal, *, previous: str | None, reason: str | None
 ) -> None:
@@ -142,16 +158,7 @@ async def _stage_status_event(
         db=db,
         event_type="catalog.provider_status_changed",
         tenant_id=provider.tenant_id,
-        payload={
-            "provider_id": provider.id,
-            # Owner id lets notification-service route provider notifications without a lookup.
-            "owner_user_id": provider.user_id,
-            "previous_status": previous,
-            "status": provider.status,
-            "verification_status": provider.verification_status,
-            "reason": reason,
-            "changed_at": utcnow().isoformat(),
-        },
+        payload=provider_status_payload(provider, previous=previous, reason=reason),
         actor=actor_of(principal),
     )
 

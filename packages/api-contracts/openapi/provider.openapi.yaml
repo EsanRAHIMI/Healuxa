@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Healuxa Provider Service API
-  version: 3.5.0
+  version: 3.6.0
   description: >
     Provider & Catalog Open Host Service. Owns typed providers, their professional credentials and
     verification, facilities (clinics/hospitals) and branches, provider–facility affiliations, the
@@ -33,7 +33,9 @@ tags:
   - name: availability
   - name: internal
   - name: admin
-    description: Staff-only verification queues (read-only; decisions use the review/status operations).
+    description: >
+      Staff-only verification queues (read-only; decisions use the review/status operations) and the
+      bulk catalogue import (`catalog:import`): upload a spreadsheet, read the dry-run report, commit.
 paths:
   /providers:
     get:
@@ -821,6 +823,136 @@ paths:
                   page: { $ref: "./_shared/components.yaml#/components/schemas/PageMeta" }
         "401": { $ref: "./_shared/components.yaml#/components/responses/Unauthorized" }
         "403": { $ref: "./_shared/components.yaml#/components/responses/Forbidden" }
+  /admin/catalog-imports/template:
+    get:
+      operationId: downloadCatalogImportTemplate
+      summary: Empty catalogue template (.xlsx, a .zip of one .csv per sheet, or one sheet's .csv)
+      description: >
+        Generated from the importer's schema, so it always matches what the importer accepts. Holds
+        headers and an instructions sheet only; never any catalogue data. See docs/catalog-import.md.
+      tags: [admin]
+      x-required-permission: catalog:import
+      parameters:
+        - { name: format, in: query, schema: { type: string, enum: [xlsx, csv], default: xlsx } }
+        - name: sheet
+          in: query
+          description: With format=csv, return only this sheet's .csv instead of the .zip.
+          schema: { $ref: "#/components/schemas/CatalogImportSheet" }
+      responses:
+        "200":
+          description: The template file (Content-Disposition attachment).
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet: { schema: { type: string, format: binary } }
+            application/zip: { schema: { type: string, format: binary } }
+            text/csv: { schema: { type: string } }
+        "401": { $ref: "./_shared/components.yaml#/components/responses/Unauthorized" }
+        "403": { $ref: "./_shared/components.yaml#/components/responses/Forbidden" }
+        "404": { $ref: "./_shared/components.yaml#/components/responses/NotFound" }
+  /admin/catalog-imports:
+    get:
+      operationId: listCatalogImports
+      summary: Import history, newest first (counts only; no issue list)
+      tags: [admin]
+      x-required-permission: catalog:import
+      parameters:
+        - $ref: "./_shared/components.yaml#/components/parameters/Limit"
+        - $ref: "./_shared/components.yaml#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, page]
+                properties:
+                  data: { type: array, items: { $ref: "#/components/schemas/CatalogImportJob" } }
+                  page: { $ref: "./_shared/components.yaml#/components/schemas/PageMeta" }
+        "401": { $ref: "./_shared/components.yaml#/components/responses/Unauthorized" }
+        "403": { $ref: "./_shared/components.yaml#/components/responses/Forbidden" }
+    post:
+      operationId: createCatalogImport
+      summary: Upload a catalogue file and run the dry run (nothing in the catalogue changes)
+      description: >
+        The request body is the file itself (max 5 MB): an .xlsx workbook with one sheet per entity, one
+        .csv whose file name names the sheet, or a .zip of such .csv files. The file is read without
+        evaluating formulas or macros; rows, columns and cell sizes are capped. Every row is validated
+        and the would-be changes are executed and rolled back, so the report matches the commit. A file
+        that cannot be read at all is answered 422 (no job); row problems produce a job with status
+        `invalid` and per-row issues.
+      tags: [admin]
+      x-required-permission: catalog:import
+      parameters:
+        - name: filename
+          in: query
+          required: true
+          description: Original file name; its extension selects the format and, for .csv, the sheet.
+          schema: { type: string, minLength: 5, maxLength: 255, pattern: '^[^/\\]+\.(xlsx|csv|zip|XLSX|CSV|ZIP)$' }
+      requestBody:
+        required: true
+        content:
+          application/octet-stream: { schema: { type: string, format: binary } }
+      responses:
+        "201":
+          description: Job with its dry-run report.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CatalogImportJobDetail" }
+        "401": { $ref: "./_shared/components.yaml#/components/responses/Unauthorized" }
+        "403": { $ref: "./_shared/components.yaml#/components/responses/Forbidden" }
+        "413": { $ref: "./_shared/components.yaml#/components/responses/Unprocessable" }
+        "422": { $ref: "./_shared/components.yaml#/components/responses/Unprocessable" }
+  /admin/catalog-imports/{job_id}:
+    parameters:
+      - { name: job_id, in: path, required: true, schema: { $ref: "./_shared/components.yaml#/components/schemas/Id" } }
+    get:
+      operationId: getCatalogImport
+      summary: One import job with its report
+      tags: [admin]
+      x-required-permission: catalog:import
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CatalogImportJobDetail" }
+        "401": { $ref: "./_shared/components.yaml#/components/responses/Unauthorized" }
+        "403": { $ref: "./_shared/components.yaml#/components/responses/Forbidden" }
+        "404": { $ref: "./_shared/components.yaml#/components/responses/NotFound" }
+  /admin/catalog-imports/{job_id}/commit:
+    parameters:
+      - { name: job_id, in: path, required: true, schema: { $ref: "./_shared/components.yaml#/components/schemas/Id" } }
+    post:
+      operationId: commitCatalogImport
+      summary: Apply a validated import in one transaction (idempotent by external_ref)
+      description: >
+        Runs the import again against the current catalogue, inside one transaction, and keeps it only
+        if every row still validates. Records are matched on `external_ref`, so re-importing a file
+        updates instead of duplicating. New records start unverified unless a row marks them verified
+        with a verification reference; every change is written to the audit log and the usual
+        `catalog.*` events are staged in the same transaction. A job can be committed once, within 24
+        hours of its dry run.
+      tags: [admin]
+      x-required-permission: catalog:import
+      responses:
+        "200":
+          description: Committed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CatalogImportJobDetail" }
+        "401": { $ref: "./_shared/components.yaml#/components/responses/Unauthorized" }
+        "403": { $ref: "./_shared/components.yaml#/components/responses/Forbidden" }
+        "404": { $ref: "./_shared/components.yaml#/components/responses/NotFound" }
+        "409":
+          description: Not committable (dry run had errors, already committed, or older than 24 hours).
+          content:
+            application/json:
+              schema: { $ref: "./_shared/components.yaml#/components/schemas/Error" }
+        "422":
+          description: The rows no longer validate, so nothing was written; the job (status `failed`) holds the new report.
+          content:
+            application/json:
+              schema: { $ref: "./_shared/components.yaml#/components/schemas/Error" }
 components:
   securitySchemes:
     bearerAuth:
@@ -1019,7 +1151,7 @@ components:
               kind: { $ref: "#/components/schemas/CredentialKind" }
               issuing_authority: { type: string }
               valid_until: { type: [string, "null"], format: date }
-        user_id: { type: string, readOnly: true, description: "Owner account; returned to owner and staff only." }
+        user_id: { type: [string, "null"], readOnly: true, description: "Owner account; returned to owner and staff only. Null for an unclaimed profile loaded by a catalogue import." }
         version: { type: integer, readOnly: true }
         created_at: { $ref: "./_shared/components.yaml#/components/schemas/Timestamp" }
         updated_at: { $ref: "./_shared/components.yaml#/components/schemas/Timestamp" }
@@ -1334,3 +1466,61 @@ components:
         starts_at: { type: string, format: date-time }
         ends_at: { type: string, format: date-time }
         reason: { type: string, enum: [leave, public_holiday, training, other] }
+    CatalogImportSheet:
+      type: string
+      enum: [facilities, branches, opening_hours, practitioners, services, offerings, affiliations, availability]
+    CatalogImportSheetSummary:
+      type: object
+      required: [rows, created, updated, unchanged, errors]
+      properties:
+        rows: { type: integer }
+        created: { type: integer }
+        updated: { type: integer }
+        unchanged: { type: integer }
+        errors: { type: integer, description: Rows with at least one error. }
+    CatalogImportIssue:
+      type: object
+      required: [severity, message]
+      properties:
+        severity: { type: string, enum: [error, warning] }
+        sheet: { type: [string, "null"] }
+        row: { type: [integer, "null"], description: Spreadsheet row number (the header is row 1). }
+        column: { type: [string, "null"] }
+        message: { type: string }
+    CatalogImportJob:
+      type: object
+      required: [id, filename, file_format, file_size, status, row_count, error_count, warning_count, sheets, created_by, created_at]
+      properties:
+        id: { $ref: "./_shared/components.yaml#/components/schemas/Id" }
+        filename: { type: string }
+        file_format: { type: string, enum: [xlsx, csv, zip] }
+        file_size: { type: integer }
+        file_sha256: { type: string }
+        status:
+          type: string
+          enum: [validated, invalid, committed, failed]
+          description: >
+            validated = dry run passed, can be committed; invalid = dry run found errors; committed =
+            applied; failed = the commit found errors (nothing written).
+        row_count: { type: integer }
+        error_count: { type: integer }
+        warning_count: { type: integer }
+        sheets:
+          type: object
+          description: Per sheet present in the file.
+          additionalProperties: { $ref: "#/components/schemas/CatalogImportSheetSummary" }
+        created_by: { type: string }
+        created_at: { type: string, format: date-time }
+        committed_by: { type: [string, "null"] }
+        committed_at: { type: [string, "null"], format: date-time }
+        commit_deadline: { type: [string, "null"], format: date-time, description: Last moment a validated job can be committed. }
+    CatalogImportJobDetail:
+      allOf:
+        - $ref: "#/components/schemas/CatalogImportJob"
+        - type: object
+          required: [issues]
+          properties:
+            issues:
+              type: array
+              description: Errors and warnings (at most 2,000 reported; error_count has the full count).
+              items: { $ref: "#/components/schemas/CatalogImportIssue" }
