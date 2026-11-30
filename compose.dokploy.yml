@@ -170,6 +170,7 @@ services:
       MFA_ENCRYPTION_KEY: ${MFA_ENCRYPTION_KEY:?set MFA_ENCRYPTION_KEY}
       MFA_ISSUER: Healuxa
       JWT_ISSUER: ${JWT_ISSUER:-https://api.healuxa.ae}
+      NOTIFICATION_SERVICE_URL: http://notification-service:8022
       WEB_CONCURRENCY: '1'
     expose:
     - '8001'
@@ -625,6 +626,14 @@ services:
       DATABASE_URL: postgresql+asyncpg://hx_notification:${NOTIFICATION_DB_PASSWORD:?set NOTIFICATION_DB_PASSWORD}@postgres:5432/notification
       WEB_CONCURRENCY: '1'
       ALLOW_REAL_DELIVERY: ${ALLOW_REAL_DELIVERY:-false}
+      IDENTITY_SERVICE_URL: http://identity-service:8001
+      SITE_URL: ${SITE_URL:-https://healuxa.ae}
+      EMAIL_DRIVER: ${EMAIL_DRIVER:-log}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-Healuxa <no-reply@healuxa.ae>}
       PUSH_DRIVER: ${PUSH_DRIVER:-log}
       APNS_KEY_P8: ${APNS_KEY_P8:-}
       APNS_KEY_ID: ${APNS_KEY_ID:-}
