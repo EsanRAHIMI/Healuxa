@@ -18,7 +18,7 @@
   },
   "dependencies": {
     "@expo/log-box": "57.0.4",
-    "@expo/metro-runtime": "57.0.16",
+    "@expo/metro-runtime": "57.0.19",
     "@expo/vector-icons": "15.1.1",
     "expo": "57.0.28",
     "expo-application": "57.0.3",

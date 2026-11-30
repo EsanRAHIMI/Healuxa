@@ -12,8 +12,8 @@
     "validate": "npm run lint"
   },
   "devDependencies": {
-    "@redocly/cli": "^1.25.0",
+    "@redocly/cli": "^1.34.24",
     "openapi-typescript": "^7.4.0",
-    "glob": "^11.0.0"
+    "glob": "^14.0.3"
   }
 }
