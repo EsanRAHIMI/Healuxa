@@ -11,6 +11,9 @@ import {
   tokenCookies,
   type CookieSpec,
 } from "@/lib/auth/tokens";
+import { analyticsConfig } from "@/lib/analytics/config";
+import { ATTRIBUTION_COOKIE, ATTRIBUTION_MAX_AGE, decodeAttribution, encodeAttribution, nextAttribution } from "@/lib/attribution";
+import { COOKIE_CONSENT_COOKIE, parseCookieChoice } from "@/lib/cookie-consent";
 import { buildCsp, newCsrfToken, newNonce } from "@/lib/security";
 
 const launch = LAUNCH_LOCALES as readonly Locale[];
@@ -86,11 +89,24 @@ export async function proxy(request: NextRequest) {
     setCookies.push({ name: LOCALE_COOKIE, value: locale, httpOnly: false, secure, sameSite: "lax", path: "/", maxAge: 31536000 });
   }
 
-  // 4. Per-request CSP nonce (Next applies it to its own scripts).
+  // 4. Campaign attribution (first + last touch), first-party and httpOnly; never sent to vendors.
+  //    Not stored once this device chose "Only essential".
+  if (request.method === "GET" && !isPrefetch(request) && parseCookieChoice(jar.get(COOKIE_CONSENT_COOKIE)) !== "denied") {
+    const next = nextAttribution(decodeAttribution(jar.get(ATTRIBUTION_COOKIE)), request.nextUrl);
+    if (next) {
+      const value = encodeAttribution(next);
+      jar.set(ATTRIBUTION_COOKIE, value);
+      setCookies.push({ name: ATTRIBUTION_COOKIE, value, httpOnly: true, secure, sameSite: "lax", path: "/", maxAge: ATTRIBUTION_MAX_AGE });
+    }
+  }
+
+  // 5. Per-request CSP nonce (Next applies it to its own scripts).
   const nonce = newNonce();
   const csp = buildCsp(nonce, {
     dev: process.env.NODE_ENV === "development",
     https: request.nextUrl.protocol === "https:" || request.headers.get("x-forwarded-proto") === "https",
+    // Vendor origins are allowed only when configured; loading still waits for consent (layout).
+    analytics: (({ gaMeasurementId, metaPixelId }) => ({ ga: !!gaMeasurementId, meta: !!metaPixelId }))(analyticsConfig()),
   });
 
   const requestHeaders = new Headers(request.headers);

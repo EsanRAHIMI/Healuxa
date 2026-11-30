@@ -6,6 +6,7 @@ import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { act, invalid } from "@/lib/actions";
+import { applyCookieChoice } from "@/lib/analytics/server";
 import { CONSENT_KEYS } from "@/lib/consent";
 import { userApi } from "@/lib/api";
 import { getSession } from "@/lib/auth/session";
@@ -53,6 +54,8 @@ export async function saveConsentAction(_prev: FormState, fd: FormData): Promise
         body,
       }),
     );
+    // The analytics choice also governs optional cookies on this device (the consent banner).
+    await applyCookieChoice(fd.get("analytics") === "on" ? "granted" : "denied");
     refresh();
     return getT(locale)("account.consentSaved");
   }, (locale) => ({ conflict: getT(locale)("account.consentConflict") }));

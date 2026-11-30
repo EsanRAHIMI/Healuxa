@@ -4,9 +4,13 @@ import type { Metadata, Viewport } from "next";
 import { cookies } from "next/headers";
 import type { ReactNode } from "react";
 
+import { Analytics } from "@/components/analytics/Analytics";
+import { ConsentBanner } from "@/components/analytics/ConsentBanner";
 import { Footer } from "@/components/site/Footer";
 import { Header } from "@/components/site/Header";
-import { THEME_COOKIE } from "@/lib/auth/tokens";
+import { analyticsConfig, measurementGate } from "@/lib/analytics/config";
+import { THEME_COOKIE, cookieSecure } from "@/lib/auth/tokens";
+import { COOKIE_CONSENT_COOKIE, parseCookieChoice } from "@/lib/cookie-consent";
 import { env } from "@/lib/env";
 import { fontClasses } from "@/lib/fonts";
 import { getT, resolveLocale } from "@/lib/i18n";
@@ -39,7 +43,11 @@ export default async function LocaleLayout({ children, params }: { children: Rea
   const locale = await resolveLocale(params);
   const t = getT(locale);
   const info = LOCALE_INFO[locale];
-  const themeCookie = (await cookies()).get(THEME_COOKIE)?.value;
+  const store = await cookies();
+  const themeCookie = store.get(THEME_COOKIE)?.value;
+  // Optional measurement: only with a configured vendor AND this device's explicit "Accept".
+  const vendors = analyticsConfig();
+  const gate = measurementGate(vendors, parseCookieChoice(store.get(COOKIE_CONSENT_COOKIE)?.value));
   const theme = themeCookie === "light" || themeCookie === "dark" ? themeCookie : "system";
   return (
     <html lang={locale} dir={info.dir} data-theme={theme === "system" ? undefined : theme} className={fontClasses(locale)}>
@@ -55,6 +63,8 @@ export default async function LocaleLayout({ children, params }: { children: Rea
           {children}
         </main>
         <Footer locale={locale} theme={theme} />
+        {gate.showBanner ? <ConsentBanner locale={locale} /> : null}
+        {gate.load ? <Analytics gaId={vendors.gaMeasurementId} pixelId={vendors.metaPixelId} secure={cookieSecure()} /> : null}
       </body>
     </html>
   );

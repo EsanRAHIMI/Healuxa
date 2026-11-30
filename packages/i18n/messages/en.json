@@ -340,7 +340,11 @@
         },
         "analytics": {
           "title": "Analytics",
-          "body": "We do not use third-party advertising or analytics cookies."
+          "body": "Only if you select “Accept” do we load Google Analytics and the Meta pixel, to count visits and see which pages and ads bring people to Healuxa. They receive the page address without its search details or profile identifiers, and a few events such as a sign-up or a booking request. They never receive the services, specialists or clinics you look at, anything you type, your email, phone number or account. Ad personalisation is switched off. With “Only essential”, none of this loads. You can change your choice below or in your account privacy settings at any time."
+        },
+        "campaigns": {
+          "title": "Campaign links",
+          "body": "When you arrive from one of our ad or partner links, we remember which link it was (its campaign labels and the page you landed on) for 30 days, in a secure cookie that stays on Healuxa. It tells us which campaigns lead to sign-ups and bookings. It is never shared, and choosing “Only essential” deletes it."
         },
         "manage": {
           "title": "Managing cookies",
@@ -390,7 +394,21 @@
     "marketingEmail": "Send me updates and offers by email",
     "marketingSms": "Send me updates by SMS or WhatsApp",
     "analytics": "Allow anonymous usage analytics to improve the service",
-    "termsAgreement": "By creating an account you agree to the Terms of use and acknowledge the Privacy notice."
+    "termsAgreement": "By creating an account you agree to the Terms of use and acknowledge the Privacy notice.",
+    "cookies": {
+      "label": "Cookie choice",
+      "body": "With your OK, we use analytics cookies (Google Analytics, Meta) to see which pages and ads work. They never receive health information or what you look for.",
+      "accept": "Accept",
+      "essential": "Only essential",
+      "policyLink": "Cookie notice",
+      "settingsLink": "Cookie settings",
+      "saved": "Your cookie choice was saved.",
+      "choiceTitle": "Your choice on this device",
+      "statusGranted": "You allowed optional analytics cookies on this device.",
+      "statusDenied": "This device uses essential cookies only.",
+      "statusNone": "You have not chosen yet. Until you do, only essential cookies are used.",
+      "accountHint": "The analytics choice also sets optional cookies on this device."
+    }
   },
   "clinical": {
     "verifiedCredentialsExplainer": "Healuxa checked these credentials with the issuing health authority. Verification confirms registration status only; it is not an endorsement of clinical outcomes."

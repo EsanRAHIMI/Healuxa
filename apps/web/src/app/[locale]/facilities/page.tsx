@@ -7,14 +7,14 @@ import { EmptyState, PageHeader } from "@/components/ui/primitives";
 import { listPublicBranches, searchFacilities } from "@/lib/catalog";
 import { getT, resolveLocale } from "@/lib/i18n";
 import { FACILITY_TYPES, oneOf, qp } from "@/lib/query";
-import { pageMetadata } from "@/lib/seo";
+import { hasFilters, pageMetadata } from "@/lib/seo";
 
 type Props = { params: Promise<{ locale: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
 
 export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
   const locale = await resolveLocale(params);
   const t = getT(locale);
-  const filtered = Object.keys(await searchParams).length > 0;
+  const filtered = hasFilters(await searchParams);
   return pageMetadata(locale, "/facilities", { title: t("facilities.title"), description: t("facilities.lead"), noindex: filtered });
 }
 
