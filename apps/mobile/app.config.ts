@@ -188,6 +188,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   },
   plugins: [
     'expo-router',
+    'expo-font',
+    'expo-status-bar',
     'expo-secure-store',
     ['expo-localization', { supportsRTL: true, supportedLocales: ['en', 'ar', 'fa'] }],
     [
@@ -226,11 +228,10 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
           compileSdkVersion: 36,
           targetSdkVersion: 36,
         },
-        ios: {
-          // iOS 27 terminates apps built with the iOS 27 SDK that have not adopted the UIKit scene life
-          // cycle (App Review 2.1 rejection of 1.0.0 (2)). Requires expo >= 57.0.23.
-          enableSceneSupport: true,
-        },
+        // iOS 27 terminates apps built with the iOS 27 SDK that have not adopted the UIKit scene life
+        // cycle (App Review 2.1 rejection of 1.0.0 (2)). Since Expo SDK 58, prebuild always generates
+        // SceneDelegate.swift and UIApplicationSceneManifest, so ios.enableSceneSupport is gone.
+        // scripts/verify-ios-launch.mjs checks the generated project in CI.
       },
     ],
     [

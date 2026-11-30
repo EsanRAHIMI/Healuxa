@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { KeyboardAvoidingView, Linking, Platform, type TextInput } from 'react-native';
+import { KeyboardAvoidingView, Linking, Platform, type TextInputInstance } from 'react-native';
 
 import { authErrorKey, type CredentialErrors, validateCredentials } from '../auth/validation';
 import { config } from '../config';
@@ -25,7 +25,7 @@ export function CredentialsForm({
   const [password, setPassword] = useState('');
   const [errors, setErrors] = useState<CredentialErrors>({});
   const [busy, setBusy] = useState(false);
-  const passwordRef = useRef<TextInput>(null);
+  const passwordRef = useRef<TextInputInstance>(null);
   const prefix = mode === 'signIn' ? 'sign-in' : 'register';
 
   const submit = async () => {

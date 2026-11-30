@@ -30,7 +30,10 @@ describe('production app config', () => {
   const cfg = loadConfig({ APP_ENV: 'production', EXPO_PUBLIC_API_BASE_URL: 'https://api.healuxa.ae' });
 
   it('adopts the UIKit scene life cycle (iOS 27 launch crash)', () => {
-    expect(plugin(cfg, 'expo-build-properties').ios.enableSceneSupport).toBe(true);
+    // Expo SDK 58+ generates the scene delegate itself; older SDKs needed ios.enableSceneSupport.
+    const expoMajor = Number(require('expo/package.json').version.split('.')[0]);
+    expect(expoMajor).toBeGreaterThanOrEqual(58);
+    expect(plugin(cfg, 'expo-build-properties').ios?.enableSceneSupport).toBeUndefined();
   });
 
   it('uses TLS for every service URL', () => {

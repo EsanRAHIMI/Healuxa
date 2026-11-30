@@ -1,0 +1,135 @@
+# Maestro smoke flow against the REAL local backends (scripts/e2e-backends.sh + e2e/seed.mjs):
+# launch → browse directory → open provider → register → sign out → sign in → sign out.
+# Creates one synthetic account per run in identity_mobile_e2e. Run with `npm run e2e:test:ios`
+# after `npm run e2e:build:ios` (see README#tests).
+# EMAIL and PASSWORD are passed with `maestro test -e` by the runner script.
+appId: ae.healuxa.app
+---
+# Shows the welcome screen on first launch
+- launchApp:
+    clearState: true
+    permissions:
+      notifications: deny
+- extendedWaitUntil:
+    visible:
+      id: welcome-screen
+    timeout: 20000
+- takeScreenshot: 01-welcome
+
+# Browses the public directory
+- tapOn:
+    id: welcome-browse
+- extendedWaitUntil:
+    visible: Dr. Amal Demo
+    timeout: 20000
+- assertVisible:
+    id: directory-screen
+- takeScreenshot: 02-directory
+
+# Opens a provider profile with verified credentials and fee breakdown
+- tapOn: Dr. Amal Demo
+- assertVisible:
+    id: provider-name
+    text: Dr. Amal Demo
+- assertVisible:
+    id: provider-credentials
+- takeScreenshot: 03-provider-profile
+- scrollUntilVisible:
+    element:
+      text: Professional fee
+    direction: DOWN
+- takeScreenshot: 04-provider-fees
+
+# Opens the facility page
+- scrollUntilVisible:
+    element:
+      text: Marina Demo Medical Centre
+    direction: UP
+- tapOn: Marina Demo Medical Centre
+- assertVisible:
+    id: facility-name
+- takeScreenshot: 05-facility
+
+# Registers a new account
+- launchApp:
+    stopApp: true
+- tapOn:
+    id: tab-account
+- tapOn:
+    id: account-register
+- tapOn:
+    id: register-identifier
+- inputText: ${EMAIL}
+- tapOn:
+    id: register-password
+- inputText: ${PASSWORD}
+- takeScreenshot: 06-register
+- tapOn:
+    id: register-submit
+- extendedWaitUntil:
+    visible:
+      id: account-identity
+    timeout: 20000
+- assertVisible:
+    id: account-identifier
+    text: ${EMAIL}
+- takeScreenshot: 07-account
+
+# Lists sessions including this device
+- tapOn:
+    id: account-sessions
+- extendedWaitUntil:
+    visible:
+      id: session-current
+    timeout: 20000
+- takeScreenshot: 08-sessions
+- launchApp:
+    stopApp: true
+- tapOn:
+    id: tab-account
+
+# Signs out
+- tapOn:
+    id: account-sign-out
+- assertVisible:
+    id: account-sign-in
+
+# Signs in with the new account and signs out again
+- tapOn:
+    id: account-sign-in
+- tapOn:
+    id: sign-in-identifier
+- inputText: ${EMAIL}
+- tapOn:
+    id: sign-in-password
+- inputText: ${PASSWORD}
+- tapOn:
+    id: sign-in-submit
+- extendedWaitUntil:
+    visible:
+      id: account-identity
+    timeout: 20000
+- assertVisible:
+    id: account-identifier
+    text: ${EMAIL}
+- tapOn:
+    id: account-sign-out
+- assertVisible:
+    id: account-sign-in
+
+# Rejects a wrong password with a clear message
+- tapOn:
+    id: account-sign-in
+- tapOn:
+    id: sign-in-identifier
+- inputText: ${EMAIL}
+- tapOn:
+    id: sign-in-password
+- inputText: definitely-wrong
+- tapOn:
+    id: sign-in-submit
+- extendedWaitUntil:
+    visible:
+      id: sign-in-form-error
+    timeout: 20000
+- takeScreenshot: 09-sign-in-error

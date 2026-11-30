@@ -36,8 +36,8 @@
     "node": ">=22"
   },
   "overrides": {
-    "react": "19.2.3",
-    "react-dom": "19.2.3",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
     "@redocly/respect-core": {
       "@faker-js/faker": "^10.6.0"
     },
