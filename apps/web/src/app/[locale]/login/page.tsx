@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { loginAction } from "@/actions/session";
 import { SubmitButton, TextField } from "@/components/forms/fields";
 import { Form } from "@/components/forms/Form";
-import { Card } from "@/components/ui/primitives";
+import { Alert, Card } from "@/components/ui/primitives";
 import { getSession, safeNext } from "@/lib/auth/session";
 import { getT, resolveLocale } from "@/lib/i18n";
 import { qp } from "@/lib/query";
@@ -21,16 +21,24 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function LoginPage({ params, searchParams }: Props) {
   const locale = await resolveLocale(params);
   const t = getT(locale);
-  const next = safeNext(qp(await searchParams, "next", 512), locale, "");
+  const sp = await searchParams;
+  const next = safeNext(qp(sp, "next", 512), locale, "");
+  const justReset = qp(sp, "reset", 1) === "1";
   if (await getSession()) redirect(next || `/${locale}/account`);
   return (
     <div className="hx-container flex justify-center py-12">
       <Card className="w-full max-w-md">
         <h1 className="text-3xl">{t("auth.signInTitle")}</h1>
         <p className="mt-2 text-text-muted">{t("auth.signInLead")}</p>
+        {justReset ? <Alert tone="success" role="status" className="mt-4" title={t("auth.resetDone")} /> : null}
         <Form action={loginAction} locale={locale} className="mt-6 space-y-5" label={t("auth.signIn")} showSuccess={false} hidden={{ next }} testId="login-form">
           <TextField name="identifier" label={t("auth.email")} required requiredLabel={t("common.required")} autoComplete="username" inputMode="email" />
           <TextField name="password" type="password" label={t("auth.password")} required requiredLabel={t("common.required")} autoComplete="current-password" />
+          <p className="-mt-2 text-end text-sm">
+            <Link href={`/${locale}/forgot-password`} data-testid="forgot-password-link">
+              {t("auth.forgotPassword")}
+            </Link>
+          </p>
           <SubmitButton pendingLabel={t("auth.signingIn")} className="w-full">
             {t("auth.signIn")}
           </SubmitButton>
