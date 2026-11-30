@@ -2,6 +2,7 @@ import { NotFoundError, unwrap, type AiSession } from "@healuxa/api-client";
 import { catalogs, intlLocale, type Locale, type MessageTree } from "@healuxa/i18n";
 import type { Metadata } from "next";
 
+import { TrackEvent } from "@/components/analytics/TrackEvent";
 import { AssistantChat } from "@/components/assistant/AssistantChat";
 import type { CardLabels, CardVocabulary, ChatLabels, ChatTurn, ErrorLabels } from "@/components/assistant/types";
 import { Alert, ButtonLink, PageHeader } from "@/components/ui/primitives";
@@ -126,6 +127,7 @@ export default async function AssistantPage({ params, searchParams }: Props) {
   return (
     <div className="hx-container py-12">
       {header}
+      <TrackEvent event="assistant_opened" onceKey="tab" />
       <div className="max-w-4xl">
         <AssistantChat
           locale={locale}

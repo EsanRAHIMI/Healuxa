@@ -20,18 +20,27 @@ export function newCsrfToken(): string {
  * Strict, nonce-based CSP: scripts only from this origin with the per-request nonce
  * ('strict-dynamic' lets Next's nonce'd loader pull its chunks). The browser never talks to backend
  * services directly: all Healuxa API calls go through Server Components/Actions; the only third-party
- * origins are Stripe's hosted payment fields (loaded by the nonce'd bundle, allowed via strict-dynamic).
+ * origins are Stripe's hosted payment fields (loaded by the nonce'd bundle, allowed via strict-dynamic)
+ * and, only when configured, GA4 (gtag.js injected by our bundle after consent) and Meta's image tag.
  */
-export function buildCsp(nonce: string, { dev = false, https = false }: { dev?: boolean; https?: boolean } = {}): string {
+const GA_ORIGINS = ["https://www.googletagmanager.com", "https://*.google-analytics.com", "https://*.analytics.google.com"];
+const META_ORIGINS = ["https://www.facebook.com"];
+
+export function buildCsp(
+  nonce: string,
+  { dev = false, https = false, analytics = { ga: false, meta: false } }: { dev?: boolean; https?: boolean; analytics?: { ga: boolean; meta: boolean } } = {},
+): string {
+  const ga = analytics.ga ? GA_ORIGINS : [];
+  const meta = analytics.meta ? META_ORIGINS : [];
   const directives: Record<string, string[]> = {
     "default-src": ["'self'"],
     "script-src": ["'self'", `'nonce-${nonce}'`, "'strict-dynamic'", ...(dev ? ["'unsafe-eval'"] : [])],
     // Inline style attributes/elements (React style props, Radix scroll-lock) are allowed; no remote CSS.
     "style-src": ["'self'", "'unsafe-inline'"],
     // Stripe hosted payment fields (card data never touches Healuxa): frames, API and assets.
-    "img-src": ["'self'", "data:", "blob:", "https://*.stripe.com"],
+    "img-src": ["'self'", "data:", "blob:", "https://*.stripe.com", ...ga, ...meta],
     "font-src": ["'self'"],
-    "connect-src": ["'self'", "https://api.stripe.com", "https://m.stripe.network", ...(dev ? ["ws:", "wss:"] : [])],
+    "connect-src": ["'self'", "https://api.stripe.com", "https://m.stripe.network", ...ga, ...(dev ? ["ws:", "wss:"] : [])],
     "manifest-src": ["'self'"],
     "worker-src": ["'self'"],
     "object-src": ["'none'"],

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { refreshPaymentAction } from "@/actions/booking";
+import { TrackEvent } from "@/components/analytics/TrackEvent";
 import { StatusBadge } from "@/components/domain/badges";
 import { SubmitButton } from "@/components/forms/fields";
 import { Form } from "@/components/forms/Form";
@@ -44,6 +45,10 @@ export default async function PaymentDetail({ params, searchParams }: { params: 
   return (
     <>
       <PageHeader title={t("payments.payment")} lead={t(`payments.subject_${payment.subject_type}`)} actions={<StatusBadge status={payment.status} kind="paymentStatus" locale={locale} />} />
+      {/* Conversion: only on the processor's return with a server-verified success; amount + currency only. */}
+      {sp.redirect_status && payment.status === "succeeded" ? (
+        <TrackEvent event="purchase" params={{ value: payment.amount.amount_minor / 100, currency: payment.amount.currency }} onceKey={payment.id} />
+      ) : null}
       {config && !config.live_mode ? <Alert tone="warning" role="note" className="mb-6" title={t("payments.testMode")} /> : null}
       <div className="grid gap-6 lg:grid-cols-[2fr_1fr]">
         <div className="space-y-6">
