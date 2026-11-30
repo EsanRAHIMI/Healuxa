@@ -13,6 +13,7 @@ export interface AppConfig {
   journeyBaseUrl: string;
   assessmentBaseUrl: string;
   aiBaseUrl: string;
+  profileBaseUrl: string;
   linkDomain: string;
   supportEmail: string;
   privacyPolicyUrl: string;
@@ -48,6 +49,7 @@ function load(): AppConfig {
     journeyBaseUrl: host(extra.journeyBaseUrl, 'http://localhost:8000'),
     assessmentBaseUrl: host(extra.assessmentBaseUrl, 'http://localhost:8003'),
     aiBaseUrl: host(extra.aiBaseUrl, 'http://localhost:8017'),
+    profileBaseUrl: host(extra.profileBaseUrl, 'http://localhost:8002'),
     linkDomain: extra.linkDomain ?? 'healuxa.ae',
     supportEmail: extra.supportEmail ?? 'privacy@healuxa.ae',
     privacyPolicyUrl: extra.privacyPolicyUrl ?? 'https://healuxa.ae/privacy',

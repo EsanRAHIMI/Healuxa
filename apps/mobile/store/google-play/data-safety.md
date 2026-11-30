@@ -17,12 +17,21 @@ Package: `ae.healuxa.app`. Basis: `apps/mobile` at this commit (no ads, analytic
 | Personal info | Email address | Yes | No | Required to create an account (browsing needs none) | Account management | No |
 | Personal info | Phone number | Yes (if used as identifier) | No | Optional alternative to email | Account management | No |
 | Personal info | User IDs | Yes | No | Required for accounts | Account management | No |
-| App activity, Location, Health and fitness, Financial, Messages, Photos, Audio, Files, Calendar, Contacts, Web browsing, Device IDs, App info and performance | — | **No** | — | — | — | — |
+| Health and fitness | Health info | Yes — medical documents uploaded to Records | No (see note) | Optional | App functionality | No |
+| Photos and videos | Photos | Yes — only a photo the user takes or picks for a record | No | Optional | App functionality | No |
+| Files and docs | Files and docs | Yes — PDF documents uploaded to Records | No | Optional | App functionality | No |
+| Messages | Other in-app messages | Yes — concierge and assistant messages | No | Optional | App functionality, customer support | No |
+| Device or other IDs | Device or other IDs | Yes, if push is turned on — the FCM token | No | Optional | App functionality (notifications) | No |
+| App activity, Location, Financial, Audio, Calendar, Contacts, Web browsing, App info and performance | — | **No** | — | — | — | — |
 
 Notes:
 
-- Push notifications are behind a feature flag and **off** in this build; when enabled, the FCM
-  token is a *Device or other ID* (App functionality) and must be added here.
+- **Sharing:** a record goes to a practitioner or clinic only when the user shares it (consent grant
+  with an expiry, revocable in the app). Play treats a transfer the user initiates as not "sharing";
+  the owner/legal confirms this reading before submitting.
+- **Health apps declaration** (Play Console → App content → Health apps): category *Medical /
+  care coordination*; the app does not diagnose and is not a medical device.
+- Records are deleted with the account (profile-service erasure on the identity deletion event).
 - Server-side IP addresses of sign-ins are stored for security (sessions list) — declare under
   *Device or other IDs* if retained beyond fraud prevention (owner/legal decision).
 - Health data is not collected in this version.

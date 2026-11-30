@@ -4,7 +4,7 @@
  * enter health information, and nothing else asks for it.
  */
 import { randomUUID } from 'expo-crypto';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
 import { ScrollView } from 'react-native';
 
@@ -28,7 +28,11 @@ export default function NewConciergeCase() {
   const api = useApi();
   const auth = useAuth();
   const router = useRouter();
-  const [category, setCategory] = useState<CaseCategory | null>(null);
+  // A deep link (e.g. healuxa.ae/en/medical-travel) may preselect the category.
+  const params = useLocalSearchParams<{ category?: string }>();
+  const [category, setCategory] = useState<CaseCategory | null>(
+    CATEGORIES.includes(params.category as CaseCategory) ? (params.category as CaseCategory) : null
+  );
   const [start, setStart] = useState('');
   const [end, setEnd] = useState('');
   const [city, setCity] = useState('');

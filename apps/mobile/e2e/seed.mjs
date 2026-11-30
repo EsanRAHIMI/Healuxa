@@ -13,7 +13,7 @@ import { randomUUID } from 'node:crypto';
 const IDENTITY = process.env.E2E_IDENTITY_URL ?? 'http://127.0.0.1:8201';
 const PROVIDER = process.env.E2E_PROVIDER_URL ?? 'http://127.0.0.1:8205';
 const PSQL = process.env.PSQL ?? '/opt/homebrew/opt/postgresql@16/bin/psql';
-const IDENTITY_DB = 'identity_mobile_e2e';
+const IDENTITY_DB = process.env.E2E_IDENTITY_DB ?? 'identity_mobile_e2e';
 // Local-only test password for synthetic seeding accounts (never used outside the e2e databases).
 const SEED_PASSWORD = process.env.E2E_SEED_PASSWORD ?? 'seed-only-Local-e2e-2026';
 
@@ -75,6 +75,7 @@ async function main() {
     token: facilityAdmin,
     body: {
       type: 'medical_center',
+      accept_content_license: true,
       name: 'Marina Demo Medical Centre',
       description: { en: 'Fictional facility used for app testing.', ar: 'منشأة افتراضية لاختبار التطبيق.' },
       license_authority: 'dha',
@@ -125,7 +126,7 @@ async function main() {
 
   for (const p of practitioners) {
     const owner = (await account(p.email)).access_token;
-    const provider = await call(PROVIDER, 'POST', '/v1/providers', { token: owner, body: p.body });
+    const provider = await call(PROVIDER, 'POST', '/v1/providers', { token: owner, body: { accept_content_license: true, ...p.body } });
     const today = new Date();
     const iso = (d) => d.toISOString().slice(0, 10);
     const credential = await call(PROVIDER, 'POST', `/v1/providers/${provider.id}/credentials`, {

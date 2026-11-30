@@ -8,6 +8,8 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AuthProvider, useAuth } from '@/auth/AuthProvider';
 import { applyDirection, deviceLanguage, I18nProvider, type Language, useI18n } from '@/i18n';
 import { loadPrefs, type Prefs, PrefsProvider, usePrefs } from '@/prefs';
+import { OfflineStrip, OnlineProvider } from '@/net/online';
+import { usePushTaps } from '@/notifications/taps';
 import { biometrics, createServices, ServicesProvider } from '@/services';
 import { useTheme } from '@/theme';
 import { LockScreen } from '@/ui/LockScreen';
@@ -34,7 +36,9 @@ export default function RootLayout() {
           <PrefsProvider initial={prefs} store={services.prefs}>
             <LanguageRoot initial={prefs.language ?? deviceLanguage()}>
               <AuthProvider manager={services.session} tokenStore={services.tokenStore} biometrics={biometrics}>
-                <Navigation />
+                <OnlineProvider>
+                  <Navigation />
+                </OnlineProvider>
               </AuthProvider>
             </LanguageRoot>
           </PrefsProvider>
@@ -61,6 +65,7 @@ function Navigation() {
   useEffect(() => {
     if (auth.status !== 'booting') SplashScreen.hideAsync().catch(() => undefined);
   }, [auth.status]);
+  usePushTaps(auth.status !== 'booting' && auth.status !== 'locked');
 
   const navTheme = theme.dark ? DarkTheme : DefaultTheme;
   return (
@@ -78,6 +83,7 @@ function Navigation() {
       }}
     >
       <StatusBar style={theme.dark ? 'light' : 'dark'} />
+      <OfflineStrip />
       {auth.status === 'booting' ? null : auth.status === 'locked' ? (
         <LockScreen />
       ) : (
@@ -102,6 +108,10 @@ function Navigation() {
           <Stack.Screen name="journey/index" options={{ title: t('journey.title') }} />
           <Stack.Screen name="journey/intake" options={{ title: t('intake.title') }} />
           <Stack.Screen name="assistant/index" options={{ title: t('assistant.title') }} />
+          <Stack.Screen name="records/index" options={{ title: t('records.title') }} />
+          <Stack.Screen name="records/upload" options={{ presentation: 'modal', title: t('records.upload.title') }} />
+          <Stack.Screen name="records/share" options={{ presentation: 'modal', title: t('records.shareTitle') }} />
+          <Stack.Screen name="records/history" options={{ title: t('records.history') }} />
         </Stack>
       )}
     </ThemeProvider>

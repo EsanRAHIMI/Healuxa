@@ -5,8 +5,17 @@
  * Operation ids refer to packages/api-contracts/openapi/*.yaml.
  */
 import type { PublicCache } from '../cache/publicCache';
+import { parseSseChunk, type StreamHandlers } from '../assistant/sse';
 import type { AssistantSession, AssistantTurn } from './assistantTypes';
-import { ApiError } from './errors';
+import { ApiError, parseErrorBody } from './errors';
+import type {
+  MedicalRecord,
+  RecordAccessLogEntry,
+  RecordGrant,
+  RecordGrantCreate,
+  RecordList,
+  RecordUploadInput,
+} from './recordsTypes';
 import { buildUrl, type FetchLike, type Query, request } from './http';
 import type {
   Appointment,
@@ -94,7 +103,7 @@ export interface AppointmentsApi {
   /** appointment: listAvailableSlots (from/to = branch-local dates, max 31 days) */
   listSlots(serviceId: string, from: string, to: string): Promise<SlotList>;
   /** appointment: listAppointments (own appointments when no scope filter is sent) */
-  list(token: string, q?: { cursor?: string; sort?: 'scheduled_at' | '-scheduled_at' }): Promise<Page<Appointment>>;
+  list(token: string, q?: { cursor?: string; from?: string; sort?: 'scheduled_at' | '-scheduled_at' }): Promise<Page<Appointment>>;
   /** appointment: getAppointment */
   get(token: string, id: string): Promise<Appointment>;
   /**
@@ -195,6 +204,39 @@ export interface AssistantApi {
   getSession(token: string, id: string): Promise<AssistantSession>;
   /** ai: postAiMessage (JSON reply; replaying the Idempotency-Key returns the stored answer) */
   send(token: string, sessionId: string, content: string, idempotencyKey: string): Promise<AssistantTurn>;
+  /**
+   * ai: postAiMessage with `Accept: text/event-stream` — the same contract the web BFF pipes through.
+   * Resolves with the persisted turn from the terminal `done` event (authoritative content and cards);
+   * rejects with ApiError on an `error` event, a non-2xx answer or a stream that ends early.
+   */
+  stream(
+    token: string,
+    sessionId: string,
+    content: string,
+    idempotencyKey: string,
+    handlers: StreamHandlers,
+    signal?: AbortSignal
+  ): Promise<AssistantTurn>;
+}
+
+/** profile-service: the customer's own medical records, consent grants and access history. */
+export interface RecordsApi {
+  /** profile: listRecords */
+  list(token: string): Promise<RecordList>;
+  /** profile: uploadRecord (multipart; PDF, JPEG or PNG) */
+  upload(token: string, input: RecordUploadInput, idempotencyKey: string): Promise<MedicalRecord>;
+  /** profile: deleteRecord (any share of it ends immediately) */
+  remove(token: string, id: string): Promise<void>;
+  /** profile: downloadRecord — URL for an authenticated download (Authorization header required) */
+  contentUrl(id: string): string;
+  /** profile: listRecordGrants */
+  grants(token: string): Promise<RecordGrant[]>;
+  /** profile: createRecordGrant */
+  share(token: string, body: RecordGrantCreate, idempotencyKey: string): Promise<RecordGrant>;
+  /** profile: revokeRecordGrant (idempotent, immediate) */
+  revoke(token: string, grantId: string): Promise<RecordGrant>;
+  /** profile: listRecordAccessLog */
+  accessLog(token: string, limit?: number): Promise<RecordAccessLogEntry[]>;
 }
 
 export interface ApiClient {
@@ -206,6 +248,7 @@ export interface ApiClient {
   journeys: JourneysApi;
   assessments: AssessmentsApi;
   assistant: AssistantApi;
+  records: RecordsApi;
 }
 
 export interface ApiClientOptions {
@@ -217,7 +260,10 @@ export interface ApiClientOptions {
   journeyBaseUrl?: string;
   assessmentBaseUrl?: string;
   aiBaseUrl?: string;
+  profileBaseUrl?: string;
   fetch: FetchLike;
+  /** a fetch whose Response.body is a readable stream (expo/fetch in the app); defaults to `fetch` */
+  streamFetch?: FetchLike;
   cache?: PublicCache;
 }
 
@@ -407,7 +453,141 @@ export function createApiClient(opts: ApiClientOptions): ApiClient {
         // A turn may run several verified lookups; the service caps it at 90 s.
         timeoutMs: 95000,
       }),
+    stream: (accessToken, sessionId, content, key, handlers, signal) =>
+      streamTurn(opts.streamFetch ?? f, buildUrl(AI, `/v1/ai/sessions/${enc(sessionId)}/messages`), accessToken, content, key, handlers, signal),
   };
 
-  return { identity, directory, appointments, concierge, notifications, journeys, assessments, assistant };
+  const PR = opts.profileBaseUrl ?? PV;
+  const records: RecordsApi = {
+    list: (accessToken) => request(f, PR, '/v1/records', { accessToken }),
+    upload: async (accessToken, input, key) => {
+      const form = new FormData();
+      // React Native's FormData streams a local file from { uri, name, type }.
+      form.append('file', { uri: input.file.uri, name: input.file.name, type: input.file.type } as unknown as Blob);
+      form.append('title', input.title);
+      form.append('type', input.type);
+      if (input.document_date) form.append('document_date', input.document_date);
+      if (input.note) form.append('note', input.note);
+      return requestRaw<MedicalRecord>(f, buildUrl(PR, '/v1/records'), {
+        method: 'POST',
+        headers: { Accept: 'application/json', Authorization: `Bearer ${accessToken}`, 'Idempotency-Key': key },
+        body: form,
+      }, 120000);
+    },
+    remove: async (accessToken, id) => {
+      await request<void>(f, PR, `/v1/records/${enc(id)}`, { method: 'DELETE', accessToken });
+    },
+    contentUrl: (id) => buildUrl(PR, `/v1/records/${enc(id)}/content`),
+    grants: async (accessToken) => (await request<{ data: RecordGrant[] }>(f, PR, '/v1/record-grants', { accessToken })).data,
+    share: (accessToken, body, key) =>
+      request(f, PR, '/v1/record-grants', { method: 'POST', accessToken, body, headers: { 'Idempotency-Key': key } }),
+    revoke: (accessToken, grantId) => request(f, PR, `/v1/record-grants/${enc(grantId)}/revoke`, { method: 'POST', accessToken, body: {} }),
+    accessLog: async (accessToken, limit = 100) =>
+      (await request<{ data: RecordAccessLogEntry[] }>(f, PR, '/v1/record-access-log', { accessToken, query: { limit } })).data,
+  };
+
+  return { identity, directory, appointments, concierge, notifications, journeys, assessments, assistant, records };
+}
+
+/** Non-JSON request body (multipart). Same error mapping as `request`. */
+async function requestRaw<T>(f: FetchLike, url: string, init: RequestInit, timeoutMs: number): Promise<T> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  let res: Response;
+  try {
+    res = await f(url, { ...init, signal: controller.signal });
+  } catch (e) {
+    throw new ApiError({ status: 0, code: controller.signal.aborted ? 'timeout' : 'network_error', detail: e instanceof Error ? e.message : String(e) });
+  } finally {
+    clearTimeout(timer);
+  }
+  const text = await res.text();
+  let json: unknown;
+  try {
+    json = text ? JSON.parse(text) : undefined;
+  } catch {
+    json = undefined;
+  }
+  if (!res.ok) throw parseErrorBody(res.status, json);
+  return json as T;
+}
+
+async function streamTurn(
+  f: FetchLike,
+  url: string,
+  accessToken: string,
+  content: string,
+  key: string,
+  handlers: StreamHandlers,
+  signal?: AbortSignal
+): Promise<AssistantTurn> {
+  let res: Response;
+  try {
+    res = await f(url, {
+      method: 'POST',
+      headers: {
+        Accept: 'text/event-stream',
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${accessToken}`,
+        'Idempotency-Key': key,
+      },
+      body: JSON.stringify({ content }),
+      signal,
+    });
+  } catch (e) {
+    throw new ApiError({ status: 0, code: 'network_error', detail: e instanceof Error ? e.message : String(e) });
+  }
+  const type = res.headers?.get?.('content-type') ?? '';
+  if (!res.ok || !type.includes('text/event-stream') || !res.body) {
+    const text = await res.text();
+    let json: unknown;
+    try {
+      json = text ? JSON.parse(text) : undefined;
+    } catch {
+      json = undefined;
+    }
+    if (!res.ok) throw parseErrorBody(res.status, json);
+    // A replayed Idempotency-Key (or a proxy that dropped the stream) answers with the JSON turn.
+    if (json && typeof json === 'object' && 'content' in json) {
+      handlers.onText?.(String((json as AssistantTurn).content));
+      return json as AssistantTurn;
+    }
+    throw new ApiError({ status: 0, code: 'network_error', detail: 'stream unavailable' });
+  }
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let streamed = '';
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const parsed = parseSseChunk(buffer);
+      buffer = parsed.rest;
+      for (const { event, data } of parsed.events) {
+        if (event === 'status' && typeof data.tool === 'string') handlers.onStatus?.(data.tool);
+        else if (event === 'delta' && typeof data.text === 'string') {
+          streamed += data.text;
+          handlers.onText?.(streamed);
+        } else if (event === 'replace' && typeof data.text === 'string') {
+          streamed = data.text;
+          handlers.onText?.(streamed);
+        } else if (event === 'done' && data.turn && typeof data.turn === 'object') {
+          return data.turn as AssistantTurn;
+        } else if (event === 'error') {
+          const limited = data.code === 'rate_limited';
+          throw new ApiError({
+            status: limited ? 429 : 503,
+            code: limited ? 'rate_limited' : 'service_unavailable',
+            detail: typeof data.code === 'string' ? data.code : undefined,
+          });
+        }
+      }
+    }
+  } finally {
+    reader.cancel().catch(() => undefined);
+  }
+  throw new ApiError({ status: 0, code: 'network_error', detail: 'stream ended before the reply finished' });
 }
