@@ -689,7 +689,8 @@ export interface components {
             };
             provider: {
                 id: string;
-                user_id: string;
+                /** @description Owner account; null for an unclaimed profile loaded by a catalogue import. */
+                user_id: string | null;
                 status: string;
                 verification_status: string;
             };

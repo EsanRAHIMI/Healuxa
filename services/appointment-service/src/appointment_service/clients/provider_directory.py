@@ -49,7 +49,7 @@ class Offering(BaseModel):
 
 class ProviderRef(BaseModel):
     id: str
-    user_id: str
+    user_id: str | None = None  # None: unclaimed profile from a catalogue import (no owner yet)
     status: str
     verification_status: str
 

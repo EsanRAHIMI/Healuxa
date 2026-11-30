@@ -1001,7 +1001,7 @@ components:
           required: [id, user_id, status, verification_status]
           properties:
             id: { type: string }
-            user_id: { type: string }
+            user_id: { type: [string, "null"], description: "Owner account; null for an unclaimed profile loaded by a catalogue import." }
             status: { type: string }
             verification_status: { type: string }
         facility:

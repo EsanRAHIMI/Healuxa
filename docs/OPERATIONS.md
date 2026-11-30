@@ -27,3 +27,11 @@ Exhausted events land in the `HEALUXA_DLQ` stream with `Healuxa-Dlq-Reason`, `He
 A supported replay command is **not built yet** (tracked in the execution ledger). Until then, replay is
 a manual operator action: republish the stored body to `Healuxa-Original-Subject`. Consumers are
 idempotent on `event_id`, so replaying a partially applied event is safe.
+
+## Loading the catalogue
+
+Production starts with no facilities, practitioners or services. Load the owner's real catalogue
+with the bulk import (web admin → **Import catalogue**, permission `catalog:import`): download the
+template, fill it from the owner's files, upload for a dry run, fix every reported row, then commit.
+Re-importing the same file is safe (matched on `external_ref`). Rules, columns and limits:
+[catalog-import.md](catalog-import.md). Never load test fixtures or invented data.

@@ -115,3 +115,15 @@ async def test_token_endpoint_failure_is_unavailable() -> None:
     directory, _ = _directory(lambda request: httpx.Response(401))
     with pytest.raises(ProviderUnavailable):
         await directory.actor("healuxa-dubai", "u1")
+
+
+async def test_context_of_an_unclaimed_imported_provider_parses() -> None:
+    """Catalogue imports create practitioner profiles with no owner account yet (user_id null)."""
+    unclaimed = {**CONTEXT, "provider": {**CONTEXT["provider"], "user_id": None}}
+
+    def handler(request):
+        return _token(request) or httpx.Response(200, json=unclaimed)
+
+    directory, _ = _directory(handler)
+    context = await directory.scheduling_context("healuxa-dubai", "01HSERVICE0000000000000000", *WINDOW)
+    assert context is not None and context.provider.user_id is None

@@ -482,13 +482,14 @@ class CatalogImporter:
             if sorted(windows) == sorted(self.windows.get(branch.id, [])):
                 self.report.count("opening_hours", "unchanged", len(rows))
                 continue
+            outcome = "updated" if self.windows.get(branch.id) else "created"
             await self.db.flush()  # the branch row must exist before its windows are replaced
             await self.db.execute(OperatingHoursWindow.__table__.delete().where(OperatingHoursWindow.branch_id == branch.id))
             for weekday, start, end in windows:
                 self.db.add(OperatingHoursWindow(id=str(ULID()), branch_id=branch.id, weekday=weekday, start_minute=start, end_minute=end))
             self.windows[branch.id] = windows
             self.hours_changed.add(branch.id)
-            self.report.count("opening_hours", "updated", len(rows))
+            self.report.count("opening_hours", outcome, len(rows))
             self._audit("branch", branch.id, ref, "hours_replaced", {"windows": [list(w) for w in sorted(windows)]})
 
     async def _hours_events(self) -> None:
@@ -877,7 +878,7 @@ class CatalogImporter:
                         effective_until=effective_until,
                     )
                 )
-            self.report.count("availability", "updated", len(rows))
+            self.report.count("availability", "updated" if existing_pair else "created", len(rows))
             self._audit("provider", provider_id, None, "rules_replaced", {"branch_id": branch_id, "rules": _jsonable(wanted)})
             await self._publish(
                 "catalog.availability_changed",

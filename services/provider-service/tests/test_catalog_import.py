@@ -338,3 +338,17 @@ async def test_provider_portal_still_works_after_nullable_owner(client: AsyncCli
     assert mine["id"] == provider["id"]
     events = await outbox_events("catalog.provider_status_changed")
     assert events[-1]["payload"]["owner_user_id"] == owner
+
+
+async def test_imported_offering_has_a_scheduling_context_without_owner(client: AsyncClient) -> None:
+    """appointment-service books imported offerings: the context must allow an unclaimed provider."""
+    await _commit(client, (await _dry_run(client, example_catalog(facilities=1, practitioners=1, services=1)))["id"])
+    async with SessionLocal() as db:
+        offering_id = await db.scalar(select(ServiceOffering.id).where(ServiceOffering.external_ref == "EX-OF-1"))
+    window = {"tenant_id": "healuxa-dubai", "from": datetime.now(UTC).isoformat(), "to": (datetime.now(UTC) + timedelta(days=7)).isoformat()}
+    body = await ok(
+        await client.get(f"/v1/internal/scheduling/services/{offering_id}", params=window, headers=principal_headers("appointment-service", permissions="service"))
+    )
+    assert body["bookable"] is True
+    assert body["provider"]["user_id"] is None
+    assert len(body["availability_rules"]) == 5 and len(body["operating_hours"]) == 7

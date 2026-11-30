@@ -101,3 +101,23 @@ export async function capturePaymentAction(_prev: FormState, fd: FormData): Prom
     return getT(locale)("admin.paymentUpdated");
   });
 }
+
+/** Applies a validated catalogue import (provider-service re-validates it in one transaction). */
+export async function commitCatalogImportAction(_prev: FormState, fd: FormData): Promise<FormState> {
+  return act(fd, async (locale) => {
+    await actionSession();
+    const jobId = str(fd, "job_id");
+    if (!/^[0-9A-Z]{26}$/.test(jobId)) return invalid(locale, { job_id: "invalid" });
+    const api = await userApi();
+    try {
+      await unwrap(api.provider.POST("/admin/catalog-imports/{job_id}/commit", { params: { path: { job_id: jobId } } }));
+    } finally {
+      // Committed or failed, the job's report changed: show the current state.
+      refresh();
+    }
+    return getT(locale)("catalogImport.committed");
+  }, (locale) => {
+    const t = getT(locale);
+    return { conflict: t("catalogImport.notCommittable"), unprocessable: t("catalogImport.commitFailed") };
+  });
+}
