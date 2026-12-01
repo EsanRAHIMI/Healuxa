@@ -1,5 +1,7 @@
-# Dependency update policy. Security updates are raised by GitHub as they appear; version updates are
-# grouped weekly to keep review load low. Expo / React Native packages move only with an SDK upgrade.
+# Dependency update policy: security updates only. GitHub still opens a PR for every security advisory
+# (Settings > Code security > Dependabot security updates); routine version-update PRs are switched off
+# (open-pull-requests-limit: 0) so `main` stays the only long-lived branch. Expo / React Native move
+# only with an SDK upgrade.
 version: 2
 updates:
   - package-ecosystem: npm
@@ -9,7 +11,7 @@ updates:
       day: monday
       time: "06:00"
       timezone: Asia/Dubai
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 0
     groups:
       npm-minor-and-patch:
         update-types: [minor, patch]
@@ -39,7 +41,7 @@ updates:
       day: monday
       time: "06:00"
       timezone: Asia/Dubai
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 0
     groups:
       python-minor-and-patch:
         update-types: [minor, patch]
@@ -47,6 +49,7 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    open-pull-requests-limit: 0
     groups:
       actions:
         patterns: ["*"]
@@ -56,3 +59,4 @@ updates:
       - /apps/web
     schedule:
       interval: monthly
+    open-pull-requests-limit: 0
