@@ -19,7 +19,7 @@ const SEED_PASSWORD = process.env.E2E_SEED_PASSWORD ?? 'seed-only-Local-e2e-2026
 
 for (const url of [IDENTITY, PROVIDER]) {
   const host = new URL(url).hostname;
-  if (!['127.0.0.1', 'localhost'].includes(host)) {
+  if (!['127.0.0.1', 'localhost', '[::1]'].includes(host)) {
     throw new Error(`Refusing to seed non-local backend ${url}`);
   }
 }

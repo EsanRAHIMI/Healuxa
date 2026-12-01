@@ -57,7 +57,7 @@ jobs:
           retention-days: 7
 
   ios-simulator:
-    # React Native 0.86 / Expo SDK 57 need a current Xcode (built locally with Xcode 27.1).
+    # React Native 0.88 / Expo SDK 58 need a current Xcode (built locally with Xcode 27.x).
     runs-on: macos-26
     timeout-minutes: 90
     env:

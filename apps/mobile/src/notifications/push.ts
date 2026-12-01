@@ -5,6 +5,7 @@
  * session is revoked — see installPushSignOutHook.
  */
 import * as Notifications from 'expo-notifications';
+import { AndroidImportance } from 'expo-notifications';
 import { Platform } from 'react-native';
 
 import type { NotificationsApi } from '../api/client';
@@ -37,7 +38,7 @@ export async function setUpPush(deps: {
   if (Platform.OS === 'android') {
     await Notifications.setNotificationChannelAsync('default', {
       name: 'Healuxa',
-      importance: Notifications.AndroidImportance.DEFAULT,
+      importance: AndroidImportance.DEFAULT,
     });
   }
   let { status } = await Notifications.getPermissionsAsync();

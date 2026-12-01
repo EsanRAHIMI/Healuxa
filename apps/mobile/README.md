@@ -79,5 +79,6 @@ xcodebuild -workspace ios/Healuxa.xcworkspace -scheme Healuxa -configuration Rel
 
 ## Tests
 
-`npm test -w @healuxa/mobile` (Jest + React Native Testing Library). Detox smoke:
-`npx detox build -c ios.sim.release && npx detox test -c ios.sim.release` with the local backends.
+`npm test -w @healuxa/mobile` (Jest + React Native Testing Library). Maestro smoke
+(`e2e/smoke.yaml`): `npm run e2e:build:ios && npm run e2e:test:ios` with the local backends and
+the [Maestro CLI](https://docs.maestro.dev) installed.

@@ -61,9 +61,10 @@ hosted CI runtime do not enforce this, which is why every earlier check passed.
 | ✅ | Purpose strings: camera, photo library, Face ID; no microphone | `app.config.ts` |
 | ✅ | App Privacy and Data safety drafts updated for records, photos, messages, push token | `store/app-store/app-privacy.md`, `store/google-play/data-safety.md` |
 | 🟡 | Health declarations: App Store Connect "health data" answers and Play "Health apps" form — answers drafted, owner/legal confirms | same files |
-| ✅ | Android release: `eas.json` production profile (app bundle, `autoIncrement`, remote versioning), adaptive icon, `targetSdkVersion`/`compileSdkVersion` 36, cleartext off, broad media/storage permissions blocked | CI `android-release` job builds the AAB |
+| ✅ | Android release: `eas.json` production profile (app bundle, `autoIncrement`, remote versioning), adaptive icon, `targetSdkVersion` 36 and `compileSdkVersion` 37 (Expo SDK 58), cleartext off, broad media/storage permissions blocked | CI `android-release` job builds the AAB |
 | 🟡 | PR #8: privacy manifest there declares *Developer Advertising*; main does not. Drop that purpose when rebasing #8 | owner |
-| ⛔ | Apple: App Store Connect app id and team id in `eas.json` (`OWNER_TO_FILL_*`), distribution certificate / profiles, Push capability | owner |
+| ✅ | Apple: App Store Connect app id `6829210376` and team id `4A6WSFKR2T` in `eas.json` and `app.config.ts` (version 1.0.0, next build 4) | — |
+| ⛔ | Apple: distribution certificate / profiles, Push capability | owner |
 | ⛔ | Google Play: developer account, app entry, upload key (`HEALUXA_UPLOAD_*` secrets), Play App Signing fingerprint in `assetlinks.json` | owner |
 | ⛔ | Web host serves `/.well-known/apple-app-site-association` and `/.well-known/assetlinks.json` (`store/deep-links/`) | owner/web |
 | ⛔ | Screenshots for 6.9" and 6.5" iPhone and Play phone; review demo account on production; review contact | owner |

@@ -32,7 +32,7 @@ export function createFileStore(kind: 'cache' | 'document', namespace: string): 
     },
     async set(key, value) {
       const f = new File(ensureDir(), `${safeName(key)}.json`);
-      f.write(value);
+      await f.write(value);
     },
     async remove(key) {
       const f = new File(dir(), `${safeName(key)}.json`);

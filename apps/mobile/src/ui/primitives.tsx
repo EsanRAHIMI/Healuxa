@@ -11,6 +11,7 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  type TextInputInstance,
   type TextInputProps,
   type TextProps,
   View,
@@ -179,7 +180,7 @@ export function Button({
 }
 
 export const TextField = forwardRef<
-  TextInput,
+  TextInputInstance,
   TextInputProps & { label: string; error?: string; hint?: string; secureToggle?: boolean }
 >(function TextField({ label, error, hint, secureToggle, secureTextEntry, testID, ...rest }, ref) {
   const theme = useTheme();
