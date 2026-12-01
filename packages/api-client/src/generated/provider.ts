@@ -584,6 +584,88 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/catalog-imports/template": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Empty catalogue template (.xlsx, a .zip of one .csv per sheet, or one sheet's .csv)
+         * @description Generated from the importer's schema, so it always matches what the importer accepts. Holds headers and an instructions sheet only; never any catalogue data. See docs/catalog-import.md.
+         */
+        get: operations["downloadCatalogImportTemplate"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/catalog-imports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Import history, newest first (counts only; no issue list) */
+        get: operations["listCatalogImports"];
+        put?: never;
+        /**
+         * Upload a catalogue file and run the dry run (nothing in the catalogue changes)
+         * @description The request body is the file itself (max 5 MB): an .xlsx workbook with one sheet per entity, one .csv whose file name names the sheet, or a .zip of such .csv files. The file is read without evaluating formulas or macros; rows, columns and cell sizes are capped. Every row is validated and the would-be changes are executed and rolled back, so the report matches the commit. A file that cannot be read at all is answered 422 (no job); row problems produce a job with status `invalid` and per-row issues.
+         */
+        post: operations["createCatalogImport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/catalog-imports/{job_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        /** One import job with its report */
+        get: operations["getCatalogImport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/catalog-imports/{job_id}/commit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Apply a validated import in one transaction (idempotent by external_ref)
+         * @description Runs the import again against the current catalogue, inside one transaction, and keeps it only if every row still validates. Records are matched on `external_ref`, so re-importing a file updates instead of duplicating. New records start unverified unless a row marks them verified with a verification reference; every change is written to the audit log and the usual `catalog.*` events are staged in the same transaction. A job can be committed once, within 24 hours of its dry run.
+         */
+        post: operations["commitCatalogImport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -607,7 +689,8 @@ export interface components {
             };
             provider: {
                 id: string;
-                user_id: string;
+                /** @description Owner account; null for an unclaimed profile loaded by a catalogue import. */
+                user_id: string | null;
                 status: string;
                 verification_status: string;
             };
@@ -723,8 +806,8 @@ export interface components {
                 /** Format: date */
                 valid_until?: string | null;
             }[];
-            /** @description Owner account; returned to owner and staff only. */
-            readonly user_id?: string;
+            /** @description Owner account; returned to owner and staff only. Null for an unclaimed profile loaded by a catalogue import. */
+            readonly user_id?: string | null;
             readonly version?: number;
             created_at?: components["schemas"]["Timestamp"];
             updated_at?: components["schemas"]["Timestamp"];
@@ -1021,6 +1104,60 @@ export interface components {
             ends_at: string;
             /** @enum {string} */
             reason: "leave" | "public_holiday" | "training" | "other";
+        };
+        /** @enum {string} */
+        CatalogImportSheet: "facilities" | "branches" | "opening_hours" | "practitioners" | "services" | "offerings" | "affiliations" | "availability";
+        CatalogImportSheetSummary: {
+            rows: number;
+            created: number;
+            updated: number;
+            unchanged: number;
+            /** @description Rows with at least one error. */
+            errors: number;
+        };
+        CatalogImportIssue: {
+            /** @enum {string} */
+            severity: "error" | "warning";
+            sheet?: string | null;
+            /** @description Spreadsheet row number (the header is row 1). */
+            row?: number | null;
+            column?: string | null;
+            message: string;
+        };
+        CatalogImportJob: {
+            id: components["schemas"]["Id"];
+            filename: string;
+            /** @enum {string} */
+            file_format: "xlsx" | "csv" | "zip";
+            file_size: number;
+            file_sha256?: string;
+            /**
+             * @description validated = dry run passed, can be committed; invalid = dry run found errors; committed = applied; failed = the commit found errors (nothing written).
+             * @enum {string}
+             */
+            status: "validated" | "invalid" | "committed" | "failed";
+            row_count: number;
+            error_count: number;
+            warning_count: number;
+            /** @description Per sheet present in the file. */
+            sheets: {
+                [key: string]: components["schemas"]["CatalogImportSheetSummary"];
+            };
+            created_by: string;
+            /** Format: date-time */
+            created_at: string;
+            committed_by?: string | null;
+            /** Format: date-time */
+            committed_at?: string | null;
+            /**
+             * Format: date-time
+             * @description Last moment a validated job can be committed.
+             */
+            commit_deadline?: string | null;
+        };
+        CatalogImportJobDetail: components["schemas"]["CatalogImportJob"] & {
+            /** @description Errors and warnings (at most 2,000 reported; error_count has the full count). */
+            issues: components["schemas"]["CatalogImportIssue"][];
         };
         /** @description ULID/UUID identifier. */
         Id: string;
@@ -2249,6 +2386,173 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+        };
+    };
+    downloadCatalogImportTemplate: {
+        parameters: {
+            query?: {
+                format?: "xlsx" | "csv";
+                /** @description With format=csv, return only this sheet's .csv instead of the .zip. */
+                sheet?: components["schemas"]["CatalogImportSheet"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The template file (Content-Disposition attachment). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                    "application/zip": string;
+                    "text/csv": string;
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listCatalogImports: {
+        parameters: {
+            query?: {
+                /** @description Page size (cursor pagination). */
+                limit?: components["parameters"]["Limit"];
+                /** @description Opaque cursor returned by the previous page. */
+                cursor?: components["parameters"]["Cursor"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CatalogImportJob"][];
+                        page: components["schemas"]["PageMeta"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    createCatalogImport: {
+        parameters: {
+            query: {
+                /** @description Original file name; its extension selects the format and, for .csv, the sheet. */
+                filename: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            /** @description Job with its dry-run report. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogImportJobDetail"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            413: components["responses"]["Unprocessable"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    getCatalogImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogImportJobDetail"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    commitCatalogImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Committed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogImportJobDetail"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description Not committable (dry run had errors, already committed, or older than 24 hours). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The rows no longer validate, so nothing was written; the job (status `failed`) holds the new report. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The import stopped on an unexpected error (not the file's content); nothing was written and the job can be committed again. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
 }

@@ -3,7 +3,11 @@
 Provider & Catalog context (DDD §3.6): providers and their credential verification, facilities and
 branches, facility staff roles, provider–facility affiliations, service offerings with a transparent
 professional + facility fee breakdown, branch opening hours, and provider availability rules/exceptions.
-Contract: `packages/api-contracts/openapi/provider.openapi.yaml` (v3.4). Events: `catalog.*`.
+Contract: `packages/api-contracts/openapi/provider.openapi.yaml` (v3.6). Events: `catalog.*`.
+
+Bulk catalogue import (`/v1/admin/catalog-imports`, permission `catalog:import`): spreadsheet upload,
+dry run, single-transaction idempotent commit keyed on `external_ref`, audit log. Code in
+`domain/catalog_import/`; operator guide in `docs/catalog-import.md`.
 
 ```bash
 scripts/dev/start-infra.sh                     # native Postgres/Redis/NATS/MongoDB (no Docker)

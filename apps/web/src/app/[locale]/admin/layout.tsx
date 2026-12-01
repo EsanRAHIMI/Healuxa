@@ -17,13 +17,14 @@ export default async function AdminLayout({ children, params }: { children: Reac
   const locale = await resolveLocale(params);
   const session = await requireSession(locale);
   const can = (p: string) => hasPermission(session, p);
-  if (!["providers:verify", "facilities:verify", "concierge:coordinate", "payments:manage", "payments:refund", "finance:reconcile"].some(can)) notFound();
+  if (!["providers:verify", "facilities:verify", "catalog:import", "concierge:coordinate", "payments:manage", "payments:refund", "finance:reconcile"].some(can)) notFound();
   const t = getT(locale);
   const base = `/${locale}/admin`;
   const items = [
     { href: base, label: t("admin.overview"), exact: true },
     ...(can("providers:verify") ? [{ href: `${base}/credentials`, label: t("admin.credentials") }, { href: `${base}/providers`, label: t("admin.providers") }] : []),
     ...(can("facilities:verify") ? [{ href: `${base}/facilities`, label: t("admin.facilities") }] : []),
+    ...(can("catalog:import") ? [{ href: `${base}/import`, label: t("catalogImport.nav") }] : []),
     ...(can("concierge:coordinate") ? [{ href: `${base}/concierge`, label: t("admin.concierge") }] : []),
     ...(can("payments:manage") || can("payments:refund") || can("finance:reconcile") ? [{ href: `${base}/payments`, label: t("admin.payments") }] : []),
   ];

@@ -66,7 +66,7 @@ class SchedulingOffering(BaseModel):
 
 class SchedulingProvider(BaseModel):
     id: str
-    user_id: str
+    user_id: str | None  # None for an unclaimed profile loaded by a catalogue import
     status: str
     verification_status: str
 

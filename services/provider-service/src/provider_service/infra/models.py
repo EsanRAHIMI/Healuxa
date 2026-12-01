@@ -37,11 +37,19 @@ class Provider(Base):
         Index("ix_providers_directory", "tenant_id", "status", "verification_status"),
         Index("ix_providers_specialties", "specialties", postgresql_using="gin"),
         Index("ix_providers_languages", "languages", postgresql_using="gin"),
+        Index(
+            "uq_providers_external_ref",
+            "tenant_id",
+            "external_ref",
+            unique=True,
+            postgresql_where=text("external_ref IS NOT NULL"),
+        ),
     )
 
     id: Mapped[str] = mapped_column(String(26), primary_key=True)
     tenant_id: Mapped[str] = mapped_column(String(64), nullable=False)
-    user_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    # NULL for an unclaimed profile loaded by a catalogue import (no account owns it yet).
+    user_id: Mapped[str | None] = mapped_column(String(36))
     type: Mapped[str] = mapped_column(String(32), nullable=False)
     display_name: Mapped[str] = mapped_column(String(160), nullable=False)
     title: Mapped[str | None] = mapped_column(String(160))
@@ -52,6 +60,8 @@ class Provider(Base):
     verification_status: Mapped[str] = mapped_column(String(16), nullable=False, server_default="unverified")
     quality_score: Mapped[float | None] = mapped_column(Float)
     success_score: Mapped[float | None] = mapped_column(Float)
+    # Operator key from a catalogue import; a re-import with the same key updates this row.
+    external_ref: Mapped[str | None] = mapped_column(String(100))
     creation_key: Mapped[str | None] = mapped_column(String(128))
     version: Mapped[int] = mapped_column(Integer, nullable=False, server_default="1")
     # Content publication licence (App Store "Content Rights"): the profile owner grants Healuxa the
@@ -96,6 +106,13 @@ class Facility(Base):
     __table_args__ = (
         UniqueConstraint("tenant_id", "license_authority", "license_number", name="uq_facilities_license"),
         Index("ix_facilities_directory", "tenant_id", "status", "verification_status"),
+        Index(
+            "uq_facilities_external_ref",
+            "tenant_id",
+            "external_ref",
+            unique=True,
+            postgresql_where=text("external_ref IS NOT NULL"),
+        ),
     )
 
     id: Mapped[str] = mapped_column(String(26), primary_key=True)
@@ -111,6 +128,8 @@ class Facility(Base):
     verification_status: Mapped[str] = mapped_column(String(16), nullable=False, server_default="unverified")
     review_note: Mapped[str | None] = mapped_column(Text)
     created_by: Mapped[str] = mapped_column(String(36), nullable=False)
+    # Operator key from a catalogue import; a re-import with the same key updates this row.
+    external_ref: Mapped[str | None] = mapped_column(String(100))
     creation_key: Mapped[str | None] = mapped_column(String(128))
     # Content publication licence (App Store "Content Rights"): the profile owner grants Healuxa the
     # right to publish this profile's information. Public visibility requires an accepted licence.
@@ -123,6 +142,15 @@ class Facility(Base):
 
 class Branch(Base):
     __tablename__ = "branches"
+    __table_args__ = (
+        Index(
+            "uq_branches_external_ref",
+            "tenant_id",
+            "external_ref",
+            unique=True,
+            postgresql_where=text("external_ref IS NOT NULL"),
+        ),
+    )
 
     id: Mapped[str] = mapped_column(String(26), primary_key=True)
     tenant_id: Mapped[str] = mapped_column(String(64), nullable=False)
@@ -137,6 +165,8 @@ class Branch(Base):
     timezone: Mapped[str] = mapped_column(String(64), nullable=False)
     latitude: Mapped[float | None] = mapped_column(Float)
     longitude: Mapped[float | None] = mapped_column(Float)
+    # Operator key from a catalogue import; a re-import with the same key updates this row.
+    external_ref: Mapped[str | None] = mapped_column(String(100))
     phone: Mapped[str | None] = mapped_column(String(32))
     status: Mapped[str] = mapped_column(String(16), nullable=False, server_default="active")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
@@ -193,6 +223,13 @@ class ServiceOffering(Base):
             name="ck_offerings_price",
         ),
         Index("ix_offerings_catalog", "tenant_id", "status", "category"),
+        Index(
+            "uq_service_offerings_external_ref",
+            "tenant_id",
+            "external_ref",
+            unique=True,
+            postgresql_where=text("external_ref IS NOT NULL"),
+        ),
     )
 
     id: Mapped[str] = mapped_column(String(26), primary_key=True)
@@ -212,6 +249,8 @@ class ServiceOffering(Base):
     professional_fee_minor: Mapped[int | None] = mapped_column(Integer)
     facility_fee_minor: Mapped[int | None] = mapped_column(Integer)
     currency: Mapped[str] = mapped_column(String(3), nullable=False, server_default="AED")
+    # Operator key from a catalogue import; a re-import with the same key updates this row.
+    external_ref: Mapped[str | None] = mapped_column(String(100))
     status: Mapped[str] = mapped_column(String(16), nullable=False, server_default="active")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
@@ -270,6 +309,53 @@ class AvailabilityException(Base):
     starts_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     ends_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     reason: Mapped[str] = mapped_column(String(32), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class CatalogImportJob(Base):
+    """One uploaded catalogue file: parsed rows, dry-run report and, once applied, the commit result."""
+
+    __tablename__ = "catalog_import_jobs"
+    __table_args__ = (
+        CheckConstraint("status IN ('validated', 'invalid', 'committed', 'failed')", name="ck_catalog_import_jobs_status"),
+        Index("ix_catalog_import_jobs_tenant_created", "tenant_id", "created_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(26), primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    created_by: Mapped[str] = mapped_column(String(36), nullable=False)
+    filename: Mapped[str] = mapped_column(String(255), nullable=False)
+    file_format: Mapped[str] = mapped_column(String(8), nullable=False)
+    file_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    file_size: Mapped[int] = mapped_column(Integer, nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False)
+    rows: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, server_default=text("'{}'::jsonb"))
+    summary: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, server_default=text("'{}'::jsonb"))
+    errors: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, nullable=False, server_default=text("'[]'::jsonb"))
+    error_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    committed_by: Mapped[str | None] = mapped_column(String(36))
+    committed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class CatalogAuditEntry(Base):
+    """Append-only: which import created or changed which record, by whom, and how it was verified."""
+
+    __tablename__ = "catalog_audit_log"
+    __table_args__ = (
+        Index("ix_catalog_audit_log_job", "job_id"),
+        Index("ix_catalog_audit_log_entity", "entity_type", "entity_id"),
+    )
+
+    id: Mapped[str] = mapped_column(String(26), primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    job_id: Mapped[str] = mapped_column(String(26), ForeignKey("catalog_import_jobs.id", ondelete="RESTRICT"), nullable=False)
+    actor_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    entity_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    entity_id: Mapped[str] = mapped_column(String(26), nullable=False)
+    external_ref: Mapped[str | None] = mapped_column(String(100))
+    action: Mapped[str] = mapped_column(String(16), nullable=False)
+    detail: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, server_default=text("'{}'::jsonb"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 

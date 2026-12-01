@@ -6,3 +6,6 @@
 3c1f1a38bd97a6e83e5acf385bb2598480e30353:services/profile-service/tests/test_records_upload.py:generic-api-key:119
 3c1f1a38bd97a6e83e5acf385bb2598480e30353:services/profile-service/tests/test_records_upload.py:generic-api-key:136
 46a32ea1f64cbb406a7821b48ef3b826fe9984dd:services/identity-service/tests/test_records_rbac.py:generic-api-key:33
+# Catalogue import smoke: dev-only password for throwaway local accounts (since replaced by a random value).
+2d557c0466f4af7acec282286d9c789364655c1b:scripts/smoke/catalog_import_e2e.py:generic-api-key:45
+2d557c0466f4af7acec282286d9c789364655c1b:scripts/smoke/catalog_import_e2e.py:generic-api-key:52
