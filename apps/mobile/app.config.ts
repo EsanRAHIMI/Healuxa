@@ -21,7 +21,6 @@ import type { ConfigContext, ExpoConfig } from 'expo/config';
  *   PROFILE_BASE_URL        per-service override (profile-service, medical records; local: http://localhost:8002)
  *   SUPPORT_EMAIL           account-deletion / support mailbox        (placeholder until confirmed)
  *   FEATURE_PUSH            "0" hides the push opt-in (default on; token goes to notification-service)
- *   EAS_PROJECT_ID          Expo project id (needed for Expo push tokens; owner provides)
  */
 type AppEnv = 'development' | 'e2e' | 'staging' | 'production';
 
@@ -65,7 +64,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
   name: 'Healuxa',
   slug: 'healuxa',
-  owner: process.env.EXPO_OWNER,
+  owner: 'najah-ai',
   version: '1.0.0',
   orientation: 'portrait',
   scheme: 'healuxa',
@@ -268,6 +267,6 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     features: {
       push: process.env.FEATURE_PUSH !== '0',
     },
-    eas: process.env.EAS_PROJECT_ID ? { projectId: process.env.EAS_PROJECT_ID } : undefined,
+    eas: { projectId: '8dff54af-a299-450d-929d-fde0ef74a4e3' },
   },
 });
