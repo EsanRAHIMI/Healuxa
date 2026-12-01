@@ -12,7 +12,8 @@ export default function TabsLayout() {
   const theme = useTheme();
   const icon = (name: IconName) =>
     function TabIcon({ color, size }: { color: ColorValue; size: number }) {
-      return <Ionicons name={name} color={color} size={size} />;
+      // Tab tint colours come from the theme (strings); RN 0.88 types widen ColorValue to null/number.
+      return <Ionicons name={name} color={typeof color === 'string' ? color : undefined} size={size} />;
     };
   return (
     <Tabs

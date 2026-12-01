@@ -52,7 +52,7 @@ function load(): AppConfig {
     profileBaseUrl: host(extra.profileBaseUrl, 'http://localhost:8002'),
     linkDomain: extra.linkDomain ?? 'healuxa.ae',
     supportEmail: extra.supportEmail ?? 'privacy@healuxa.ae',
-    privacyPolicyUrl: extra.privacyPolicyUrl ?? 'https://healuxa.ae/privacy',
+    privacyPolicyUrl: extra.privacyPolicyUrl ?? 'https://healuxa.ae/en/legal/privacy',
     features: { push: Boolean(extra.features?.push) },
     easProjectId: extra.eas?.projectId,
   };

@@ -33,7 +33,7 @@ const info = plistJson(join(iosDir, appDir, 'Info.plist'));
 // 1. Scene life cycle.
 const scenes = info.UIApplicationSceneManifest?.UISceneConfigurations?.UIWindowSceneSessionRoleApplication;
 const delegate = Array.isArray(scenes) ? scenes[0]?.UISceneDelegateClassName : undefined;
-if (!delegate) fail('Info.plist has no UIApplicationSceneManifest scene delegate (iOS 27 launch crash). Keep expo-build-properties ios.enableSceneSupport: true.');
+if (!delegate) fail('Info.plist has no UIApplicationSceneManifest scene delegate (iOS 27 launch crash). Expo SDK 58+ generates it in prebuild: check the expo version and any plugin that rewrites Info.plist.');
 
 // 2. AppDelegate must not own the window under the scene life cycle.
 const delegateFile = ['AppDelegate.swift', 'AppDelegate.mm'].map((f) => join(iosDir, appDir, f)).find(existsSync);

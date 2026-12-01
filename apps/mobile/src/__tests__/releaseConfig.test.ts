@@ -30,7 +30,23 @@ describe('production app config', () => {
   const cfg = loadConfig({ APP_ENV: 'production', EXPO_PUBLIC_API_BASE_URL: 'https://api.healuxa.ae' });
 
   it('adopts the UIKit scene life cycle (iOS 27 launch crash)', () => {
-    expect(plugin(cfg, 'expo-build-properties').ios.enableSceneSupport).toBe(true);
+    // Expo SDK 58+ generates the scene delegate itself; older SDKs needed ios.enableSceneSupport.
+    const expoMajor = Number(require('expo/package.json').version.split('.')[0]);
+    expect(expoMajor).toBeGreaterThanOrEqual(58);
+    expect(plugin(cfg, 'expo-build-properties').ios?.enableSceneSupport).toBeUndefined();
+  });
+
+  it('keeps the App Store release identifiers (1.0.0, build after the rejected 2 and prepared 3)', () => {
+    expect(cfg.version).toBe('1.0.0');
+    expect(cfg.ios.appleTeamId).toBe('4A6WSFKR2T');
+    expect(Number(cfg.ios.buildNumber)).toBeGreaterThanOrEqual(4);
+    expect(cfg.android.versionCode).toBeGreaterThanOrEqual(4);
+    const eas = require('../../eas.json');
+    expect(eas.submit.production.ios).toEqual({ ascAppId: '6829210376', appleTeamId: '4A6WSFKR2T' });
+  });
+
+  it('links the privacy policy to a page the web serves', () => {
+    expect(cfg.extra.privacyPolicyUrl).toBe('https://healuxa.ae/en/legal/privacy');
   });
 
   it('uses TLS for every service URL', () => {
