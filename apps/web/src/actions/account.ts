@@ -18,6 +18,7 @@ import { userApi } from "@/lib/api";
 import { getSession } from "@/lib/auth/session";
 import { clearedTokenCookies } from "@/lib/auth/tokens";
 import { str, type FormState } from "@/lib/forms";
+import { PROFILE_LANGUAGES, SOCIAL_NETWORKS, isValidUsername } from "@/lib/profile";
 import { getT } from "@/lib/i18n";
 
 async function requireUser() {
@@ -173,6 +174,81 @@ export async function saveAccountDetailsAction(
     const api = await userApi();
     await unwrap(
       api.identity.PATCH("/auth/me", { body: { full_name: fullName, phone } }),
+    );
+    refresh();
+    return t("account.detailsSaved");
+  });
+}
+
+
+/** Public profile: username, visibility, bio, city, languages, website and social links. */
+export async function savePublicProfileAction(
+  _prev: FormState,
+  fd: FormData,
+): Promise<FormState> {
+  return act(
+    fd,
+    async (locale) => {
+      await requireUser();
+      const t = getT(locale);
+      const username = str(fd, "username").replace(/^@/, "").toLowerCase();
+      const bio = str(fd, "bio");
+      const errors: Record<string, string> = {};
+      if (!isValidUsername(username))
+        errors.username = t("account.usernameInvalid");
+      if (bio.length > 300) errors.bio = t("account.bioTooLong");
+      if (Object.keys(errors).length) return invalid(locale, errors);
+      const social_links: Record<string, string> = {};
+      for (const k of SOCIAL_NETWORKS) {
+        const v = str(fd, `social_${k}`);
+        if (v) social_links[k] = v;
+      }
+      const api = await userApi();
+      await unwrap(
+        api.identity.PATCH("/auth/me", {
+          body: {
+            username,
+            bio,
+            city: str(fd, "city"),
+            website: str(fd, "website"),
+            languages: PROFILE_LANGUAGES.filter((l) => fd.get(`lang_${l}`) === "on"),
+            social_links,
+            profile_visibility: fd.get("public") === "on" ? "public" : "private",
+          },
+        }),
+      );
+      refresh();
+      return t("account.profileSaved");
+    },
+    (locale) => ({ conflict: getT(locale)("account.usernameTaken") }),
+  );
+}
+
+/** Private details: date of birth and gender (never shown on the public profile). */
+export async function savePrivateDetailsAction(
+  _prev: FormState,
+  fd: FormData,
+): Promise<FormState> {
+  return act(fd, async (locale) => {
+    await requireUser();
+    const t = getT(locale);
+    const dob = str(fd, "date_of_birth");
+    const gender = str(fd, "gender");
+    if (dob && (!/^\d{4}-\d{2}-\d{2}$/.test(dob) || dob > new Date().toISOString().slice(0, 10) || dob < "1900-01-01"))
+      return invalid(locale, { date_of_birth: t("account.dobInvalid") });
+    const api = await userApi();
+    await unwrap(
+      api.identity.PATCH("/auth/me", {
+        body: {
+          date_of_birth: dob || null,
+          gender: (["female", "male", "other", "prefer_not_to_say"].includes(gender) ? gender : null) as
+            | "female"
+            | "male"
+            | "other"
+            | "prefer_not_to_say"
+            | null,
+        },
+      }),
     );
     refresh();
     return t("account.detailsSaved");

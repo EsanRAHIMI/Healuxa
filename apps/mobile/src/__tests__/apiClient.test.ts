@@ -118,4 +118,26 @@ describe('identity account profile', () => {
     expect(patchInit!.method).toBe('PATCH');
     expect(JSON.parse(String(patchInit!.body))).toEqual({ full_name: 'Sara A', phone: '' });
   });
+
+  it('checks usernames, uploads the photo as the raw body and builds the photo URL', async () => {
+    const f = jest.fn(async (url: string, _init?: RequestInit) => {
+      if (url === 'file:///tmp/me.jpg') return { blob: async () => 'JPEG-BYTES' } as unknown as Response;
+      if (url.includes('username-check')) return jsonResponse(200, { username: 'sara.a', available: false, reason: 'taken' });
+      return jsonResponse(200, { id: 'u1', avatar_key: 'a'.repeat(32) });
+    });
+    const client = createApiClient({ identityBaseUrl: 'http://i', providerBaseUrl: 'http://p', fetch: f });
+    await expect(client.identity.checkUsername('tok', 'Sara.A')).resolves.toMatchObject({ available: false, reason: 'taken' });
+    expect(f.mock.calls[0]![0]).toBe('http://i/v1/auth/username-check?username=Sara.A');
+    await client.identity.uploadAvatar('tok', { uri: 'file:///tmp/me.jpg', type: 'image/jpeg' });
+    const [putUrl, putInit] = f.mock.calls[2]!;
+    expect(putUrl).toBe('http://i/v1/auth/me/avatar');
+    expect(putInit!.method).toBe('PUT');
+    expect(putInit!.body).toBe('JPEG-BYTES');
+    const headers = new Headers(putInit!.headers);
+    expect(headers.get('Content-Type')).toBe('image/jpeg');
+    expect(headers.get('Authorization')).toBe('Bearer tok');
+    await client.identity.removeAvatar('tok');
+    expect(f.mock.calls[3]![1]!.method).toBe('DELETE');
+    expect(client.identity.avatarUrl('b'.repeat(32))).toBe(`http://i/v1/people/avatars/${'b'.repeat(32)}`);
+  });
 });

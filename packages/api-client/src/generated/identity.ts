@@ -410,7 +410,7 @@ export interface components {
             phone?: string;
             /** @enum {string} */
             locale?: "en" | "ar" | "fa" | "ru";
-            /** @description 3-30 of a-z 0-9 . _ (a leading @ is ignored); 409 username_taken when in use. */
+            /** @description 3-30 of a-z 0-9 . _ (a leading @ is ignored); 409 conflict when in use. */
             username?: string;
             bio?: string;
             city?: string;

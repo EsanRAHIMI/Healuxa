@@ -155,3 +155,12 @@ async def test_deleted_account_frees_username_and_hides_page(client: AsyncClient
     deleted = await client.post("/v1/auth/delete-account", headers=auth, json={"password": "password123"})
     assert deleted.status_code in (200, 202, 204), deleted.text
     assert (await client.get(f"/v1/people/{name}")).status_code == 404
+
+
+async def test_going_private_changes_the_photo_address(client: AsyncClient) -> None:
+    auth = await _register(client, account_type="doctor")
+    key = (await client.put("/v1/auth/me/avatar", headers={**auth, "Content-Type": "image/png"}, content=PNG)).json()["avatar_key"]
+    assert (await client.get(f"/v1/people/avatars/{key}")).status_code == 200
+    me = (await client.patch("/v1/auth/me", headers=auth, json={"profile_visibility": "private"})).json()
+    assert me["avatar_key"] != key
+    assert (await client.get(f"/v1/people/avatars/{key}")).status_code == 404

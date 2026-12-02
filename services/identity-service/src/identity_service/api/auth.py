@@ -232,6 +232,11 @@ async def auth_update_me(
     if "social_links" in sent and body.social_links is not None:
         user.social_links = body.social_links
     if "profile_visibility" in sent and body.profile_visibility:
+        if body.profile_visibility == "private" and effective_visibility(user) == "public":
+            # A photo address seen while the page was public stops working once it is private.
+            avatar = await db.get(UserAvatar, user.id)
+            if avatar is not None:
+                avatar.key = secrets.token_hex(16)
         user.profile_visibility = body.profile_visibility
     if "date_of_birth" in sent:
         user.date_of_birth = body.date_of_birth
