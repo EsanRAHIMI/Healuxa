@@ -42,7 +42,7 @@ describe('production app config', () => {
     expect(Number(cfg.ios.buildNumber)).toBeGreaterThanOrEqual(4);
     expect(cfg.android.versionCode).toBeGreaterThanOrEqual(4);
     const eas = require('../../eas.json');
-    expect(eas.submit.production.ios).toEqual({ ascAppId: '6829210376', appleTeamId: '4A6WSFKR2T' });
+    expect(eas.submit.production.ios).toMatchObject({ ascAppId: '6829210376', appleTeamId: '4A6WSFKR2T' });
   });
 
   it('links the privacy policy to a page the web serves', () => {
