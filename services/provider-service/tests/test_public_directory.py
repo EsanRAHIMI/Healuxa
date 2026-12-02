@@ -76,3 +76,18 @@ async def test_invalid_token_on_public_endpoint_is_rejected(client: AsyncClient)
     # A presented bearer token must be valid even on public endpoints (no silent downgrade).
     response = await client.get("/v1/providers", headers={"Authorization": "Bearer not-a-token"})
     assert response.status_code in (401, 503)
+
+
+async def test_public_provider_by_account(client: AsyncClient) -> None:
+    """A member's public profile links to their listed provider page; unlisted ones stay hidden."""
+    from helpers import verify_provider
+
+    owner = new_user()
+    provider = await create_provider(client, owner)
+    assert (await client.get("/v1/providers/by-user", params={"user_id": owner})).status_code == 404  # not verified yet
+    await verify_provider(client, provider["id"], owner)
+    public = await ok(await client.get("/v1/providers/by-user", params={"user_id": owner}))
+    assert public["id"] == provider["id"]
+    assert public["user_id"] is None
+    assert (await client.get("/v1/providers/by-user", params={"user_id": new_user()})).status_code == 404
+    assert (await client.get("/v1/providers/by-user", params={"user_id": "bad id!"})).status_code == 422

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Healuxa Identity Service API
-  version: 3.5.0
+  version: 3.6.0
   description: >
     Enterprise IAM Open Host Service. Owns the security principal, sessions, tokens, roles,
     permissions, API keys, and service clients. Upstream Conformist to all services.
@@ -18,6 +18,7 @@ tags:
   - name: sessions
   - name: iam
   - name: internal
+  - name: people
 paths:
   /auth/register:
     post:
@@ -105,7 +106,7 @@ paths:
         "404": { $ref: "./_shared/components.yaml#/components/responses/NotFound" }
     patch:
       operationId: authUpdateMe
-      summary: Update the caller's name, phone or language (an empty string clears name or phone)
+      summary: Update the caller's details and public profile (only sent fields change; "" clears a text field)
       tags: [auth]
       requestBody:
         required: true
@@ -121,6 +122,87 @@ paths:
         "401": { $ref: "./_shared/components.yaml#/components/responses/Unauthorized" }
         "404": { $ref: "./_shared/components.yaml#/components/responses/NotFound" }
         "422": { $ref: "./_shared/components.yaml#/components/responses/Unprocessable" }
+  /auth/username-check:
+    get:
+      operationId: authUsernameCheck
+      summary: Whether a username is free for the caller (their own current username counts as free)
+      tags: [auth]
+      parameters:
+        - { name: username, in: query, required: true, schema: { type: string, maxLength: 64 } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UsernameCheck" }
+        "401": { $ref: "./_shared/components.yaml#/components/responses/Unauthorized" }
+  /auth/me/avatar:
+    put:
+      operationId: authPutAvatar
+      summary: Replace the profile photo (the body is a JPEG, PNG or WebP image of at most 2 MB)
+      tags: [auth]
+      requestBody:
+        required: true
+        content:
+          image/jpeg: { schema: { type: string, format: binary } }
+          image/png: { schema: { type: string, format: binary } }
+          image/webp: { schema: { type: string, format: binary } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Account" }
+        "401": { $ref: "./_shared/components.yaml#/components/responses/Unauthorized" }
+        "413": { description: The image is larger than 2 MB }
+        "415": { description: "Not a JPEG, PNG or WebP image" }
+        "422": { $ref: "./_shared/components.yaml#/components/responses/Unprocessable" }
+    delete:
+      operationId: authDeleteAvatar
+      summary: Remove the profile photo
+      tags: [auth]
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Account" }
+        "401": { $ref: "./_shared/components.yaml#/components/responses/Unauthorized" }
+  /people/{username}:
+    get:
+      operationId: getPublicProfile
+      summary: A member's public profile page (healuxa.ae/@username)
+      description: >
+        No sign-in needed. Private, deleted and unknown profiles all answer 404, so the response never
+        reveals whether someone has an account. E-mail, phone, account number, date of birth and
+        gender are never included.
+      tags: [people]
+      security: []
+      parameters:
+        - { name: username, in: path, required: true, schema: { type: string, maxLength: 40 } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PublicProfile" }
+        "404": { $ref: "./_shared/components.yaml#/components/responses/NotFound" }
+  /people/avatars/{key}:
+    get:
+      operationId: getAvatar
+      summary: A profile photo by its random key (changes on every upload; cached for a year)
+      tags: [people]
+      security: []
+      parameters:
+        - { name: key, in: path, required: true, schema: { type: string, pattern: "^[0-9a-f]{32}$" } }
+      responses:
+        "200":
+          description: The image
+          content:
+            image/jpeg: { schema: { type: string, format: binary } }
+            image/png: { schema: { type: string, format: binary } }
+            image/webp: { schema: { type: string, format: binary } }
+        "404": { $ref: "./_shared/components.yaml#/components/responses/NotFound" }
   /auth/delete-account:
     post:
       operationId: authDeleteAccount
@@ -341,7 +423,27 @@ components:
         account_type: { type: string, enum: [user, doctor, clinic, lab, hospital] }
     Account:
       type: object
-      required: [id, account_number, email, full_name, phone, country, account_type, locale, created_at]
+      required:
+        - id
+        - account_number
+        - email
+        - full_name
+        - phone
+        - country
+        - account_type
+        - locale
+        - created_at
+        - username
+        - bio
+        - city
+        - languages
+        - website
+        - social_links
+        - profile_visibility
+        - profile_visibility_chosen
+        - avatar_key
+        - date_of_birth
+        - gender
       properties:
         id: { type: string }
         account_number:
@@ -358,6 +460,27 @@ components:
         account_type: { type: string, enum: [user, doctor, clinic, lab, hospital] }
         locale: { type: [string, "null"] }
         created_at: { type: string, format: date-time }
+        username:
+          type: [string, "null"]
+          description: Public username (healuxa.ae/@username); generated from the name at sign-up, editable.
+        bio: { type: [string, "null"] }
+        city: { type: [string, "null"] }
+        languages: { type: array, items: { type: string } }
+        website: { type: [string, "null"] }
+        social_links: { $ref: "#/components/schemas/SocialLinks" }
+        profile_visibility:
+          type: string
+          enum: [public, private]
+          description: Effective visibility of the public page (default public for providers, private for members).
+        profile_visibility_chosen: { type: boolean, description: false while the default applies }
+        avatar_key:
+          type: [string, "null"]
+          description: Photo key; the image is at /people/avatars/{avatar_key}.
+        date_of_birth: { type: [string, "null"], format: date, description: Private; never shown publicly. }
+        gender:
+          type: [string, "null"]
+          enum: [female, male, other, prefer_not_to_say, null]
+          description: Private; never shown publicly.
     AccountUpdate:
       type: object
       additionalProperties: false
@@ -365,6 +488,56 @@ components:
         full_name: { type: string, maxLength: 120 }
         phone: { type: string, maxLength: 32 }
         locale: { type: string, enum: [en, ar, fa, ru] }
+        username:
+          type: string
+          maxLength: 31
+          description: 3-30 of a-z 0-9 . _ (a leading @ is ignored); 409 conflict when in use.
+        bio: { type: string, maxLength: 300 }
+        city: { type: string, maxLength: 80 }
+        languages: { type: array, maxItems: 10, items: { type: string, pattern: "^[a-z]{2,3}$" } }
+        website: { type: string, maxLength: 200 }
+        social_links: { $ref: "#/components/schemas/SocialLinks" }
+        profile_visibility: { type: string, enum: [public, private] }
+        date_of_birth: { type: [string, "null"], format: date }
+        gender: { type: [string, "null"], enum: [female, male, other, prefer_not_to_say, null] }
+    SocialLinks:
+      type: object
+      additionalProperties: false
+      description: Handles (without @) per network; a profile URL or @handle is accepted on update.
+      properties:
+        instagram: { type: string }
+        linkedin: { type: string }
+        x: { type: string }
+        facebook: { type: string }
+        youtube: { type: string }
+        tiktok: { type: string }
+        telegram: { type: string }
+    PublicProfile:
+      type: object
+      additionalProperties: false
+      required:
+        [user_id, username, display_name, account_type, bio, city, country, languages, website, social_links, avatar_key, member_since]
+      properties:
+        user_id: { type: string }
+        username: { type: string }
+        display_name: { type: string }
+        account_type: { type: string, enum: [user, doctor, clinic, lab, hospital] }
+        bio: { type: [string, "null"] }
+        city: { type: [string, "null"] }
+        country: { type: [string, "null"] }
+        languages: { type: array, items: { type: string } }
+        website: { type: [string, "null"] }
+        social_links: { $ref: "#/components/schemas/SocialLinks" }
+        avatar_key: { type: [string, "null"] }
+        member_since: { type: string, format: date }
+    UsernameCheck:
+      type: object
+      additionalProperties: false
+      required: [username, available]
+      properties:
+        username: { type: string }
+        available: { type: boolean }
+        reason: { type: [string, "null"], enum: [too_short, too_long, invalid, reserved, taken, null] }
     LoginRequest:
       type: object
       additionalProperties: false

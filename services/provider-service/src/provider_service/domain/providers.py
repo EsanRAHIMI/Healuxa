@@ -216,6 +216,13 @@ class ProviderService:
             raise not_found("Provider")
         return await to_schema(db, provider, private=True)
 
+    async def get_public_by_user(self, db: AsyncSession, tenant_id: str, user_id: str) -> schemas.Provider:
+        """The publicly listed provider owned by an account (for the member's public profile page)."""
+        provider = await db.scalar(select(Provider).where(Provider.tenant_id == tenant_id, Provider.user_id == user_id))
+        if provider is None or not is_publicly_listed(provider):
+            raise not_found("Provider")
+        return await to_schema(db, provider, private=False)
+
     async def get(self, db: AsyncSession, principal: Principal | None, tenant_id: str, provider_id: str) -> schemas.Provider:
         provider = await get_provider(db, tenant_id, provider_id)
         private = owns_provider(principal, provider) or is_provider_staff(principal)

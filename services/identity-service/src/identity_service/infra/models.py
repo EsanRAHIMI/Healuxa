@@ -1,14 +1,16 @@
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated
 
 from sqlalchemy import (
     ARRAY,
+    Date,
     DateTime,
     ForeignKey,
     Index,
     Integer,
+    LargeBinary,
     String,
     Text,
     UniqueConstraint,
@@ -36,6 +38,18 @@ class User(Base):
     phone: Mapped[str | None] = mapped_column(String(32))
     country: Mapped[str | None] = mapped_column(String(2))
     account_type: Mapped[str] = mapped_column(String(16), nullable=False, default="user", server_default="user")
+    # Public profile (healuxa.ae/@username); see domain/username.py and api/people.py.
+    username: Mapped[str | None] = mapped_column(String(30), unique=True)
+    bio: Mapped[str | None] = mapped_column(String(300))
+    city: Mapped[str | None] = mapped_column(String(80))
+    languages: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list, server_default="[]")
+    website: Mapped[str | None] = mapped_column(String(200))
+    social_links: Mapped[dict[str, str]] = mapped_column(JSONB, nullable=False, default=dict, server_default="{}")
+    # NULL = not chosen: public for provider account types, private for users (patients).
+    profile_visibility: Mapped[str | None] = mapped_column(String(8))
+    # Private: never shown on the public profile.
+    date_of_birth: Mapped[date | None] = mapped_column(Date)
+    gender: Mapped[str | None] = mapped_column(String(24))
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="active")
     failed_login_attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -49,6 +63,21 @@ class User(Base):
     user_roles: Mapped[list["UserRole"]] = relationship(back_populates="user")
 
     __table_args__ = (UniqueConstraint("tenant_id", "identifier", name="uq_users_tenant_identifier"),)
+
+
+class UserAvatar(Base):
+    """Profile photo bytes. ``key`` is random and changes on every upload; the image is served only
+    at /v1/people/avatars/{key}, so knowing a username does not reveal a private member's photo."""
+
+    __tablename__ = "user_avatars"
+
+    user_id: Mapped[str] = mapped_column(String(26), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    key: Mapped[str] = mapped_column(String(32), nullable=False, unique=True)
+    content_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    data: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
 
 
 class AccountNumberCounter(Base):

@@ -91,6 +91,14 @@ async def get_my_provider(db: Db, principal: Onboarder) -> schemas.Provider:
     return await provider_service.get_mine(db, principal)
 
 
+@router.get("/by-user")
+async def get_provider_by_user(
+    db: Db, user_id: Annotated[str, Query(pattern=r"^[A-Za-z0-9-]{10,36}$")]
+) -> schemas.Provider:
+    """The publicly listed provider owned by an account; shown on that member's public profile."""
+    return await provider_service.get_public_by_user(db, settings.public_tenant, user_id)
+
+
 @router.get("/{provider_id}")
 async def get_provider(db: Db, principal: MaybePrincipal, provider_id: str, response: Response) -> schemas.Provider:
     provider = await provider_service.get(db, principal, _tenant(principal), provider_id)

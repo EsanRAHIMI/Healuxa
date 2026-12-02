@@ -86,8 +86,80 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Update the caller's name, phone or language (an empty string clears name or phone) */
+        /** Update the caller's details and public profile (only sent fields change; "" clears a text field) */
         patch: operations["authUpdateMe"];
+        trace?: never;
+    };
+    "/auth/username-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether a username is free for the caller (their own current username counts as free) */
+        get: operations["authUsernameCheck"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/me/avatar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Replace the profile photo (the body is a JPEG, PNG or WebP image of at most 2 MB) */
+        put: operations["authPutAvatar"];
+        post?: never;
+        /** Remove the profile photo */
+        delete: operations["authDeleteAvatar"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/people/{username}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A member's public profile page (healuxa.ae/@username)
+         * @description No sign-in needed. Private, deleted and unknown profiles all answer 404, so the response never reveals whether someone has an account. E-mail, phone, account number, date of birth and gender are never included.
+         */
+        get: operations["getPublicProfile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/people/avatars/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A profile photo by its random key (changes on every upload; cached for a year) */
+        get: operations["getAvatar"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/auth/delete-account": {
@@ -306,12 +378,83 @@ export interface components {
             locale: string | null;
             /** Format: date-time */
             created_at: string;
+            /** @description Public username (healuxa.ae/@username); generated from the name at sign-up, editable. */
+            username: string | null;
+            bio: string | null;
+            city: string | null;
+            languages: string[];
+            website: string | null;
+            social_links: components["schemas"]["SocialLinks"];
+            /**
+             * @description Effective visibility of the public page (default public for providers, private for members).
+             * @enum {string}
+             */
+            profile_visibility: "public" | "private";
+            /** @description false while the default applies */
+            profile_visibility_chosen: boolean;
+            /** @description Photo key; the image is at /people/avatars/{avatar_key}. */
+            avatar_key: string | null;
+            /**
+             * Format: date
+             * @description Private; never shown publicly.
+             */
+            date_of_birth: string | null;
+            /**
+             * @description Private; never shown publicly.
+             * @enum {string|null}
+             */
+            gender: "female" | "male" | "other" | "prefer_not_to_say" | null;
         };
         AccountUpdate: {
             full_name?: string;
             phone?: string;
             /** @enum {string} */
             locale?: "en" | "ar" | "fa" | "ru";
+            /** @description 3-30 of a-z 0-9 . _ (a leading @ is ignored); 409 username_taken when in use. */
+            username?: string;
+            bio?: string;
+            city?: string;
+            languages?: string[];
+            website?: string;
+            social_links?: components["schemas"]["SocialLinks"];
+            /** @enum {string} */
+            profile_visibility?: "public" | "private";
+            /** Format: date */
+            date_of_birth?: string | null;
+            /** @enum {string|null} */
+            gender?: "female" | "male" | "other" | "prefer_not_to_say" | null;
+        };
+        /** @description Handles (without @) per network; a profile URL or @handle is accepted on update. */
+        SocialLinks: {
+            instagram?: string;
+            linkedin?: string;
+            x?: string;
+            facebook?: string;
+            youtube?: string;
+            tiktok?: string;
+            telegram?: string;
+        };
+        PublicProfile: {
+            user_id: string;
+            username: string;
+            display_name: string;
+            /** @enum {string} */
+            account_type: "user" | "doctor" | "clinic" | "lab" | "hospital";
+            bio: string | null;
+            city: string | null;
+            country: string | null;
+            languages: string[];
+            website: string | null;
+            social_links: components["schemas"]["SocialLinks"];
+            avatar_key: string | null;
+            /** Format: date */
+            member_since: string;
+        };
+        UsernameCheck: {
+            username: string;
+            available: boolean;
+            /** @enum {string|null} */
+            reason?: "too_short" | "too_long" | "invalid" | "reserved" | "taken" | null;
         };
         LoginRequest: {
             identifier: string;
@@ -627,6 +770,140 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
             422: components["responses"]["Unprocessable"];
+        };
+    };
+    authUsernameCheck: {
+        parameters: {
+            query: {
+                username: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsernameCheck"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    authPutAvatar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "image/jpeg": string;
+                "image/png": string;
+                "image/webp": string;
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Account"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description The image is larger than 2 MB */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a JPEG, PNG or WebP image */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    authDeleteAvatar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Account"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    getPublicProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                username: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicProfile"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getAvatar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The image */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": string;
+                    "image/png": string;
+                    "image/webp": string;
+                };
+            };
+            404: components["responses"]["NotFound"];
         };
     };
     authDeleteAccount: {
