@@ -58,6 +58,13 @@ export async function applyProviderAction(_prev: FormState, fd: FormData): Promi
         },
       }),
     );
+    // Providers' member pages (healuxa.ae/@username) are public unless they already chose otherwise.
+    try {
+      const me = await unwrap(api.identity.GET("/auth/me"));
+      if (!me.profile_visibility_chosen) await unwrap(api.identity.PATCH("/auth/me", { body: { profile_visibility: "public" } }));
+    } catch (error) {
+      console.warn("[provider] could not make the profile public", error instanceof Error ? error.message : error);
+    }
     refresh();
     target = `/${locale}/provider/credentials?applied=1`;
   }, (locale) => ({ conflict: getT(locale)("pp.alreadyApplied") }));

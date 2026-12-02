@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Healuxa Provider Service API
-  version: 3.6.0
+  version: 3.7.0
   description: >
     Provider & Catalog Open Host Service. Owns typed providers, their professional credentials and
     verification, facilities (clinics/hospitals) and branches, provider–facility affiliations, the
@@ -95,6 +95,25 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Provider" }
         "404": { $ref: "./_shared/components.yaml#/components/responses/NotFound" }
+  /providers/by-user:
+    get:
+      operationId: getProviderByUser
+      summary: The publicly listed provider owned by an account (for that member's public profile page)
+      tags: [providers]
+      security: [{}]
+      parameters:
+        - name: user_id
+          in: query
+          required: true
+          schema: { type: string, pattern: "^[A-Za-z0-9-]{10,36}$" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Provider" }
+        "404": { $ref: "./_shared/components.yaml#/components/responses/NotFound" }
+        "422": { $ref: "./_shared/components.yaml#/components/responses/Unprocessable" }
   /providers/{id}:
     parameters:
       - $ref: "#/components/parameters/ProviderId"

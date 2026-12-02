@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import secrets
+
 from typing import Annotated
 
-from fastapi import APIRouter, BackgroundTasks, Depends, Header, Request, Response, status
+from fastapi import APIRouter, BackgroundTasks, Depends, Header, Query, Request, Response, status
 from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
@@ -30,8 +32,14 @@ from identity_service.domain.schemas import (
     RefreshRequest,
     RegisterRequest,
     TokenResponse,
+    UsernameCheck,
 )
-from identity_service.infra.models import User
+from identity_service.domain.username import is_taken as username_taken
+from identity_service.domain.username import normalise as normalise_username
+from identity_service.domain.username import problem as username_problem
+from identity_service.infra.models import User, UserAvatar
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 router = APIRouter(prefix="/v1/auth", tags=["auth"])
@@ -152,7 +160,23 @@ async def auth_password_reset_confirm(
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
-def _account(user: User) -> AccountResponse:
+PROVIDER_TYPES = {"doctor", "clinic", "lab", "hospital"}
+AVATAR_TYPES = {"image/jpeg": b"\xff\xd8\xff", "image/png": b"\x89PNG\r\n\x1a\n", "image/webp": b"RIFF"}
+AVATAR_MAX_BYTES = 2 * 1024 * 1024
+
+
+def effective_visibility(user: User) -> str:
+    """Public for provider account types unless they chose otherwise; private for members."""
+    if user.profile_visibility:
+        return user.profile_visibility
+    return "public" if (user.account_type or "user") in PROVIDER_TYPES else "private"
+
+
+async def avatar_key(db: AsyncSession, user_id: str) -> str | None:
+    return await db.scalar(select(UserAvatar.key).where(UserAvatar.user_id == user_id))
+
+
+async def _account(db: AsyncSession, user: User) -> AccountResponse:
     return AccountResponse(
         id=user.id,
         account_number=user.account_number,
@@ -163,6 +187,17 @@ def _account(user: User) -> AccountResponse:
         account_type=user.account_type or "user",
         locale=user.locale,
         created_at=user.created_at.isoformat(),
+        username=user.username,
+        bio=user.bio,
+        city=user.city,
+        languages=list(user.languages or []),
+        website=user.website,
+        social_links=dict(user.social_links or {}),
+        profile_visibility=effective_visibility(user),
+        profile_visibility_chosen=user.profile_visibility is not None,
+        avatar_key=await avatar_key(db, user.id),
+        date_of_birth=user.date_of_birth.isoformat() if user.date_of_birth else None,
+        gender=user.gender,
     )
 
 
@@ -175,8 +210,8 @@ async def _load_account(db: AsyncSession, user_id: str) -> User:
 
 @router.get("/me", response_model=AccountResponse)
 async def auth_me(db: AsyncSession = Depends(get_db), principal=Depends(get_current_principal)) -> AccountResponse:
-    """The caller's own account details (name, e-mail, phone, account number)."""
-    return _account(await _load_account(db, principal.user_id))
+    """The caller's own account details (name, e-mail, phone, account number, public profile)."""
+    return await _account(db, await _load_account(db, principal.user_id))
 
 
 @router.patch("/me", response_model=AccountResponse)
@@ -185,12 +220,84 @@ async def auth_update_me(
 ) -> AccountResponse:
     user = await _load_account(db, principal.user_id)
     sent = body.model_fields_set
-    if "full_name" in sent:
-        user.full_name = body.full_name or None
-    if "phone" in sent:
-        user.phone = body.phone or None
+    if "username" in sent and body.username and body.username != user.username:
+        if await username_taken(db, body.username, except_user_id=user.id):
+            raise ApiError(status=409, code="conflict", title="Conflict", detail="That username is taken")
+        user.username = body.username
+    for field in ("full_name", "phone", "bio", "city", "website"):
+        if field in sent:
+            setattr(user, field, getattr(body, field) or None)
+    if "languages" in sent and body.languages is not None:
+        user.languages = body.languages
+    if "social_links" in sent and body.social_links is not None:
+        user.social_links = body.social_links
+    if "profile_visibility" in sent and body.profile_visibility:
+        if body.profile_visibility == "private" and effective_visibility(user) == "public":
+            # A photo address seen while the page was public stops working once it is private.
+            avatar = await db.get(UserAvatar, user.id)
+            if avatar is not None:
+                avatar.key = secrets.token_hex(16)
+        user.profile_visibility = body.profile_visibility
+    if "date_of_birth" in sent:
+        user.date_of_birth = body.date_of_birth
+    if "gender" in sent:
+        user.gender = body.gender
     if "locale" in sent and body.locale:
         user.locale = body.locale
-    await db.commit()
+    try:
+        await db.commit()
+    except IntegrityError:  # two members claimed the same username at once
+        await db.rollback()
+        raise ApiError(status=409, code="conflict", title="Conflict", detail="That username is taken")
     await db.refresh(user)
-    return _account(user)
+    return await _account(db, user)
+
+
+@router.get("/username-check", response_model=UsernameCheck)
+async def auth_username_check(
+    username: Annotated[str, Query(max_length=64)],
+    db: AsyncSession = Depends(get_db),
+    principal=Depends(get_current_principal),
+) -> UsernameCheck:
+    """Whether a username is free for the caller (their own current username counts as free)."""
+    name = normalise_username(username)
+    reason = username_problem(name)
+    if reason is None and await username_taken(db, name, except_user_id=principal.user_id):
+        reason = "taken"
+    return UsernameCheck(username=name, available=reason is None, reason=reason)
+
+
+@router.put("/me/avatar", response_model=AccountResponse)
+async def auth_put_avatar(
+    request: Request, db: AsyncSession = Depends(get_db), principal=Depends(get_current_principal)
+) -> AccountResponse:
+    """Replace the profile photo: the request body is the JPEG, PNG or WebP image (at most 2 MB)."""
+    content_type = (request.headers.get("content-type") or "").split(";")[0].strip().lower()
+    magic = AVATAR_TYPES.get(content_type)
+    if magic is None:
+        raise ApiError(status=415, code="unprocessable", title="Unsupported media type",
+                       detail="Upload a JPEG, PNG or WebP image")
+    data = await request.body()
+    if len(data) > AVATAR_MAX_BYTES:
+        raise ApiError(status=413, code="unprocessable", title="Too large", detail="The photo must be at most 2 MB")
+    if not data.startswith(magic) or (content_type == "image/webp" and data[8:12] != b"WEBP"):
+        raise ApiError(status=422, code="unprocessable", title="Invalid image", detail="The file is not a valid image")
+    user = await _load_account(db, principal.user_id)
+    avatar = await db.get(UserAvatar, user.id)
+    key = secrets.token_hex(16)
+    if avatar is None:
+        db.add(UserAvatar(user_id=user.id, key=key, content_type=content_type, data=data))
+    else:
+        avatar.key, avatar.content_type, avatar.data = key, content_type, data
+    await db.commit()
+    return await _account(db, user)
+
+
+@router.delete("/me/avatar", response_model=AccountResponse)
+async def auth_delete_avatar(db: AsyncSession = Depends(get_db), principal=Depends(get_current_principal)) -> AccountResponse:
+    user = await _load_account(db, principal.user_id)
+    avatar = await db.get(UserAvatar, user.id)
+    if avatar is not None:
+        await db.delete(avatar)
+        await db.commit()
+    return await _account(db, user)

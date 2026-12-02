@@ -14,6 +14,7 @@ from identity_service.config import settings
 from identity_service.domain.account_number import allocate as allocate_account_number
 from identity_service.domain.account_number import normalise_country
 from identity_service.domain.jwt_service import jwt_service
+from identity_service.domain.username import generate as generate_username
 from identity_service.domain.schemas import (
     IntrospectionResponse,
     LoginRequest,
@@ -43,6 +44,7 @@ from identity_service.infra.models import (
     Session,
     User,
     UserRole,
+    UserAvatar,
 )
 from identity_service.infra.session_cache import deny_session, is_locked_out, is_session_denied, set_lockout
 
@@ -153,6 +155,7 @@ class AuthService:
             phone=body.phone,
             country=normalise_country(body.country or country_hint),
             account_type=account_type,
+            username=await generate_username(db, body.full_name, identifier),
         )
         credential = Credential(
             id=str(ULID()),
@@ -432,6 +435,13 @@ class AuthService:
         user.locale = None
         user.full_name = None
         user.phone = None
+        # The public profile goes too; the username becomes free for someone else.
+        user.username = None
+        user.bio = user.city = user.website = None
+        user.languages, user.social_links = [], {}
+        user.profile_visibility = "private"
+        user.date_of_birth = user.gender = None
+        await db.execute(delete(UserAvatar).where(UserAvatar.user_id == user.id))
         await db.delete(user.credential)
         await db.execute(delete(UserRole).where(UserRole.user_id == user.id))
         await db.execute(

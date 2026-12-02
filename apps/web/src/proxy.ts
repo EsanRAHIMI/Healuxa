@@ -116,7 +116,16 @@ export async function proxy(request: NextRequest) {
   requestHeaders.set("x-hx-locale", locale);
   requestHeaders.set("cookie", serializeCookieHeader(jar));
 
-  const response = NextResponse.next({ request: { headers: requestHeaders } });
+  // healuxa.ae/@username → the member's public page (/{locale}/people/{username}); the URL stays /@username.
+  let response: NextResponse;
+  const handle = rest.length === 1 ? rest[0]!.replace(/^%40/i, "@") : "";
+  if (handle.startsWith("@") && handle.length > 1) {
+    const url = request.nextUrl.clone();
+    url.pathname = `/${locale}/people/${handle.slice(1)}`;
+    response = NextResponse.rewrite(url, { request: { headers: requestHeaders } });
+  } else {
+    response = NextResponse.next({ request: { headers: requestHeaders } });
+  }
   response.headers.set("Content-Security-Policy", csp);
   response.headers.set("Vary", "Accept-Language, Cookie");
   for (const c of setCookies) response.cookies.set(c);
@@ -125,8 +134,9 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
+    // Paths with "@" (healuxa.ae/@sara.demo) always run the proxy even when they look like a file name.
     {
-      source: "/((?!api/|\\.well-known/|_next/static|_next/image|favicon.ico|icon.svg|apple-icon.png|robots.txt|sitemap.xml|manifest.webmanifest|.*\\.[a-z0-9]{2,5}$).*)",
+      source: "/((?!api/|\\.well-known/|_next/static|_next/image|favicon.ico|icon.svg|apple-icon.png|robots.txt|sitemap.xml|manifest.webmanifest|[^@]*\\.[a-z0-9]{2,5}$).*)",
     },
   ],
 };

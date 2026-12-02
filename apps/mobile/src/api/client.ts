@@ -19,6 +19,7 @@ import type {
 import { buildUrl, type FetchLike, type Query, request } from './http';
 import type {
   Account,
+  UsernameCheck,
   AccountUpdate,
   Appointment,
   Assessment,
@@ -80,6 +81,14 @@ export interface IdentityApi {
   getMe(accessToken: string): Promise<Account>;
   /** identity: authUpdateMe */
   updateMe(accessToken: string, body: AccountUpdate): Promise<Account>;
+  /** identity: authUsernameCheck */
+  checkUsername(accessToken: string, username: string): Promise<UsernameCheck>;
+  /** identity: authPutAvatar — the image file (JPEG, PNG or WebP, at most 2 MB) as the raw body */
+  uploadAvatar(accessToken: string, file: { uri: string; type: string }): Promise<Account>;
+  /** identity: authDeleteAvatar */
+  removeAvatar(accessToken: string): Promise<Account>;
+  /** identity: getAvatar — public image URL for an avatar key */
+  avatarUrl(key: string): string;
 }
 
 export interface DirectoryApi {
@@ -321,6 +330,18 @@ export function createApiClient(opts: ApiClientOptions): ApiClient {
     },
     getMe: (accessToken) => request<Account>(f, ID, '/v1/auth/me', { accessToken }),
     updateMe: (accessToken, body) => request<Account>(f, ID, '/v1/auth/me', { method: 'PATCH', accessToken, body }),
+    checkUsername: (accessToken, username) =>
+      request<UsernameCheck>(f, ID, '/v1/auth/username-check', { accessToken, query: { username } }),
+    uploadAvatar: async (accessToken, file) => {
+      const body = await (await f(file.uri)).blob();
+      return requestRaw<Account>(f, buildUrl(ID, '/v1/auth/me/avatar'), {
+        method: 'PUT',
+        headers: { Accept: 'application/json', Authorization: `Bearer ${accessToken}`, 'Content-Type': file.type },
+        body,
+      }, 60000);
+    },
+    removeAvatar: (accessToken) => request<Account>(f, ID, '/v1/auth/me/avatar', { method: 'DELETE', accessToken }),
+    avatarUrl: (key) => buildUrl(ID, `/v1/people/avatars/${enc(key)}`),
   };
 
   const directory: DirectoryApi = {

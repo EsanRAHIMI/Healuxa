@@ -50,13 +50,47 @@ export interface Account {
   account_type: 'user' | 'doctor' | 'clinic' | 'lab' | 'hospital';
   locale: string | null;
   created_at: string;
+  /** Public username: the member's page is https://healuxa.ae/@username. */
+  username: string | null;
+  bio: string | null;
+  city: string | null;
+  languages: string[];
+  website: string | null;
+  social_links: Partial<Record<SocialNetwork, string>>;
+  /** Effective visibility (providers default to public, members to private). */
+  profile_visibility: 'public' | 'private';
+  profile_visibility_chosen: boolean;
+  /** Photo key; the image is at /v1/people/avatars/{avatar_key}. */
+  avatar_key: string | null;
+  /** Private: never shown publicly. */
+  date_of_birth: string | null;
+  gender: Gender | null;
 }
 
-/** identity: AccountUpdate — an empty string clears name or phone. */
+export type SocialNetwork = 'instagram' | 'linkedin' | 'x' | 'facebook' | 'youtube' | 'tiktok' | 'telegram';
+export type Gender = 'female' | 'male' | 'other' | 'prefer_not_to_say';
+
+/** identity: AccountUpdate — only sent fields change; an empty string clears a text field. */
 export interface AccountUpdate {
   full_name?: string;
   phone?: string;
   locale?: Locale;
+  username?: string;
+  bio?: string;
+  city?: string;
+  languages?: string[];
+  website?: string;
+  social_links?: Partial<Record<SocialNetwork, string>>;
+  profile_visibility?: 'public' | 'private';
+  date_of_birth?: string | null;
+  gender?: Gender | null;
+}
+
+/** identity: UsernameCheck. */
+export interface UsernameCheck {
+  username: string;
+  available: boolean;
+  reason?: 'too_short' | 'too_long' | 'invalid' | 'reserved' | 'taken' | null;
 }
 
 export interface LoginRequest {
