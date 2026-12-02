@@ -19,6 +19,7 @@
       "extends": "base",
       "distribution": "internal",
       "channel": "staging",
+      "environment": "preview",
       "env": {
         "APP_ENV": "staging",
         "EXPO_PUBLIC_API_BASE_URL": "https://api.staging.healuxa.ae"
@@ -28,6 +29,8 @@
       "extends": "base",
       "autoIncrement": true,
       "channel": "production",
+      "environment": "production",
+      "ios": { "credentialsSource": "remote" },
       "env": {
         "APP_ENV": "production",
         "EXPO_PUBLIC_API_BASE_URL": "https://api.healuxa.ae"
@@ -39,7 +42,8 @@
     "production": {
       "ios": {
         "ascAppId": "6829210376",
-        "appleTeamId": "4A6WSFKR2T"
+        "appleTeamId": "4A6WSFKR2T",
+        "groups": ["Healuxa Internal"]
       },
       "android": {
         "track": "internal",

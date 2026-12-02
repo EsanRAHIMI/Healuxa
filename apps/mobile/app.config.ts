@@ -25,6 +25,7 @@ import type { ConfigContext, ExpoConfig } from 'expo/config';
 type AppEnv = 'development' | 'e2e' | 'staging' | 'production';
 
 const APP_ENV = (process.env.APP_ENV ?? 'development') as AppEnv;
+const EAS_PROJECT_ID = '8dff54af-a299-450d-929d-fde0ef74a4e3';
 const BUNDLE_ID = process.env.APP_BUNDLE_ID ?? 'ae.healuxa.app';
 const LINK_DOMAIN = process.env.APP_LINK_DOMAIN ?? 'healuxa.ae';
 const IS_LOCAL = APP_ENV === 'development' || APP_ENV === 'e2e';
@@ -66,6 +67,12 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   slug: 'healuxa',
   owner: 'najah-ai',
   version: '1.0.0',
+  runtimeVersion: { policy: 'fingerprint' },
+  updates: {
+    ...config.updates,
+    enabled: !IS_LOCAL,
+    url: `https://u.expo.dev/${EAS_PROJECT_ID}`,
+  },
   orientation: 'portrait',
   scheme: 'healuxa',
   userInterfaceStyle: 'automatic',
@@ -73,9 +80,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   ios: {
     bundleIdentifier: BUNDLE_ID,
     appleTeamId: '4A6WSFKR2T',
-    // App Store 1.0.0: build 2 was rejected (2.1) and build 3 was prepared, so the next upload is 4.
-    // EAS production builds use remote versioning (eas.json appVersionSource) and auto-increment.
-    buildNumber: '4',
+    // EAS manages the production counter remotely. This is the local fallback.
+    buildNumber: '6',
     supportsTablet: false,
     // applinks: universal links; webcredentials: password AutoFill for the sign-in form.
     associatedDomains: [`applinks:${LINK_DOMAIN}`, `webcredentials:${LINK_DOMAIN}`],
@@ -267,6 +273,6 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     features: {
       push: process.env.FEATURE_PUSH !== '0',
     },
-    eas: { projectId: '8dff54af-a299-450d-929d-fde0ef74a4e3' },
+    eas: { projectId: EAS_PROJECT_ID },
   },
 });

@@ -1,0 +1,132 @@
+name: Healuxa iOS TestFlight
+
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: Release to Healuxa Internal or validate credentials without a build
+        type: choice
+        required: true
+        default: release
+        options:
+          - release
+          - validate
+
+permissions:
+  contents: read
+
+concurrency:
+  group: healuxa-ios-testflight
+  cancel-in-progress: false
+
+jobs:
+  testflight:
+    if: github.repository == 'EsanRAHIMI/Healuxa' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: healuxa-ios-release
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+        working-directory: apps/mobile
+    env:
+      APP_ENV: production
+      APP_BUNDLE_ID: ae.healuxa.app
+      EXPO_PUBLIC_API_BASE_URL: https://api.healuxa.ae
+      EXPO_NO_TELEMETRY: '1'
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: '22.22.2'
+      - name: Install locked workspace dependencies and EAS CLI
+        working-directory: .
+        run: |
+          npm ci
+          npm install --prefix "$RUNNER_TEMP/healuxa-eas-cli" --no-audit --no-fund eas-cli@27.9.0
+          echo "$RUNNER_TEMP/healuxa-eas-cli/node_modules/.bin" >> "$GITHUB_PATH"
+      - name: Validate production config and release credentials
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          : "${EXPO_TOKEN:?Configure EXPO_TOKEN in the healuxa-ios-release environment}"
+          npx --no-install expo config --type public --json > "$RUNNER_TEMP/healuxa-expo.json"
+          node - "$RUNNER_TEMP/healuxa-expo.json" <<'NODE'
+          const assert = require('node:assert/strict');
+          const app = require(process.argv[2]);
+          const eas = require('./eas.json');
+          const projectId = '8dff54af-a299-450d-929d-fde0ef74a4e3';
+          assert.equal(app.owner, 'najah-ai');
+          assert.equal(app.extra.eas.projectId, projectId);
+          assert.equal(app.ios.bundleIdentifier, 'ae.healuxa.app');
+          assert.equal(app.ios.appleTeamId, '4A6WSFKR2T');
+          assert.equal(app.updates.url, 'https://u.expo.dev/' + projectId);
+          assert.equal(app.updates.enabled, true);
+          assert.equal(app.runtimeVersion.policy, 'fingerprint');
+          assert.equal(app.extra.appEnv, 'production');
+          const serviceUrls = Object.entries(app.extra).filter(([key]) => key.endsWith('BaseUrl'));
+          assert.ok(serviceUrls.length > 0 && serviceUrls.every(([, url]) => url === 'https://api.healuxa.ae'));
+          assert.equal(eas.cli.appVersionSource, 'remote');
+          assert.equal(eas.build.production.autoIncrement, true);
+          assert.equal(eas.build.production.channel, 'production');
+          assert.equal(eas.build.production.ios.credentialsSource, 'remote');
+          assert.equal(eas.submit.production.ios.ascAppId, '6829210376');
+          assert.deepEqual(eas.submit.production.ios.groups, ['Healuxa Internal']);
+          NODE
+          eas build:version:get --platform ios --profile production --non-interactive
+          eas submit:status --platform ios --profile production --non-interactive --json > "$RUNNER_TEMP/healuxa-asc.json"
+          jq -e '.ios.ascAppIdentifier == "6829210376"' "$RUNNER_TEMP/healuxa-asc.json" > /dev/null
+      - name: Build the production iOS app with existing signing credentials
+        if: inputs.operation == 'release'
+        id: ios
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          eas build --platform ios --profile production --non-interactive --wait --json > "$RUNNER_TEMP/healuxa-build.json"
+          jq -e 'length == 1 and .[0].status == "FINISHED" and (.[0].id | test("^[a-f0-9-]{36}$"))' "$RUNNER_TEMP/healuxa-build.json" > /dev/null
+          build_id=$(jq -er '.[0].id' "$RUNNER_TEMP/healuxa-build.json")
+          version=$(jq -er '.[0].appVersion | select(test("^[0-9]+(\\.[0-9]+){1,2}$"))' "$RUNNER_TEMP/healuxa-build.json")
+          build_number=$(jq -er '.[0].appBuildVersion | select(test("^[0-9]+$"))' "$RUNNER_TEMP/healuxa-build.json")
+          {
+            echo "id=$build_id"
+            echo "version=$version"
+            echo "number=$build_number"
+          } >> "$GITHUB_OUTPUT"
+          echo "[EAS build $version ($build_number)](https://expo.dev/accounts/najah-ai/projects/healuxa/builds/$build_id)" >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload this build to Healuxa Internal TestFlight
+        if: inputs.operation == 'release'
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          BUILD_ID: ${{ steps.ios.outputs.id }}
+        run: eas submit --platform ios --profile production --id "$BUILD_ID" --non-interactive --wait --no-auto-testflight-setup
+      - name: Confirm Apple processed the build for internal testing
+        if: inputs.operation == 'release'
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          APP_VERSION: ${{ steps.ios.outputs.version }}
+          BUILD_NUMBER: ${{ steps.ios.outputs.number }}
+        run: |
+          for attempt in {1..30}; do
+            if eas submit:status --platform ios --profile production --non-interactive --json > "$RUNNER_TEMP/healuxa-asc.json"; then
+              state=$(jq -r --arg version "$APP_VERSION" --arg number "$BUILD_NUMBER" '
+                .ios.testFlightBuilds[]
+                | select(.appVersion == $version and .buildNumber == $number)
+                | if .processingState == "VALID" then .internalState else .processingState end
+              ' "$RUNNER_TEMP/healuxa-asc.json")
+              case "$state" in
+                IN_BETA_TESTING)
+                  echo "Apple confirmed internal testing for $APP_VERSION ($BUILD_NUMBER)." >> "$GITHUB_STEP_SUMMARY"
+                  exit 0
+                  ;;
+                FAILED|INVALID|PROCESSING_EXCEPTION|MISSING_EXPORT_COMPLIANCE|EXPIRED)
+                  echo "::error::Apple reported $state for $APP_VERSION ($BUILD_NUMBER)."
+                  exit 1
+                  ;;
+              esac
+            fi
+            sleep 30
+          done
+          echo "::error::Apple has not confirmed internal testing. Check TestFlight and EAS Submissions for this build before retrying."
+          exit 1
