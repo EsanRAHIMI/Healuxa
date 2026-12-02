@@ -72,6 +72,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The caller's own account details (name, e-mail, phone, account number) */
+        get: operations["authGetMe"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update the caller's name, phone or language (an empty string clears name or phone) */
+        patch: operations["authUpdateMe"];
+        trace?: never;
+    };
     "/auth/delete-account": {
         parameters: {
             query?: never;
@@ -263,6 +281,35 @@ export interface components {
             /** @description email or phone */
             identifier: string;
             password: string;
+            /** @enum {string} */
+            locale?: "en" | "ar" | "fa" | "ru";
+            full_name?: string;
+            phone?: string;
+            /** @description ISO 3166-1 alpha-2 of the visitor's country; unknown or malformed values become XX */
+            country?: string;
+            /** @enum {string} */
+            account_type?: "user" | "doctor" | "clinic" | "lab" | "hospital";
+        };
+        Account: {
+            id: string;
+            /**
+             * @description Short account number, e.g. AEU2611251403001: country (XX if unknown), type letter (U user, D doctor, C clinic, L lab, H hospital), Dubai-time YYMMDD and HHMM of sign-up, then the order within that minute for that country (001, 002, ...).
+             * @example AEU2611251403001
+             */
+            account_number: string | null;
+            email: string | null;
+            full_name: string | null;
+            phone: string | null;
+            country: string | null;
+            /** @enum {string} */
+            account_type: "user" | "doctor" | "clinic" | "lab" | "hospital";
+            locale: string | null;
+            /** Format: date-time */
+            created_at: string;
+        };
+        AccountUpdate: {
+            full_name?: string;
+            phone?: string;
             /** @enum {string} */
             locale?: "en" | "ar" | "fa" | "ru";
         };
@@ -531,6 +578,55 @@ export interface operations {
                 content?: never;
             };
             401: components["responses"]["Unauthorized"];
+        };
+    };
+    authGetMe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Account"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    authUpdateMe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountUpdate"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Account"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Unprocessable"];
         };
     };
     authDeleteAccount: {

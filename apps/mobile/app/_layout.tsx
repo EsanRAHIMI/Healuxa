@@ -94,6 +94,7 @@ function Navigation() {
           <Stack.Screen name="register" options={{ presentation: 'modal', title: t('auth.registerTitle') }} />
           <Stack.Screen name="providers/[id]" options={{ title: '' }} />
           <Stack.Screen name="facilities/[id]" options={{ title: '' }} />
+          <Stack.Screen name="account/profile" options={{ title: t('profile.title') }} />
           <Stack.Screen name="account/sessions" options={{ title: t('sessions.title') }} />
           <Stack.Screen name="account/language" options={{ title: t('language.title') }} />
           <Stack.Screen name="account/security" options={{ title: t('security.title') }} />

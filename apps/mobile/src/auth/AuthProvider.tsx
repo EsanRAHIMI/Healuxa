@@ -1,4 +1,5 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { getLocales } from 'expo-localization';
 import { AppState } from 'react-native';
 
 import type { Locale } from '../api/types';
@@ -121,7 +122,8 @@ export function AuthProvider({
         await manager.signIn(identifier, password);
       },
       register: async (identifier, password, locale, key) => {
-        await manager.register(identifier, password, locale, key);
+        // Device region (ISO alpha-2) becomes the first two letters of the account number.
+        await manager.register(identifier, password, locale, key, getLocales()[0]?.regionCode ?? undefined);
       },
       signOut: async () => {
         const ok = await manager.signOut();

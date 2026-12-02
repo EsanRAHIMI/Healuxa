@@ -4,6 +4,8 @@ import { useState } from 'react';
 import { Alert, Linking, Pressable, View } from 'react-native';
 
 import { useAuth } from '@/auth/AuthProvider';
+import { useRemote } from '@/hooks/useRemote';
+import { useApi } from '@/services';
 import { config } from '@/config';
 import { type MessageKey, useI18n } from '@/i18n';
 import { useTheme } from '@/theme';
@@ -43,6 +45,12 @@ export default function Account() {
   const auth = useAuth();
   const [busy, setBusy] = useState(false);
   const signedIn = auth.status === 'signedIn';
+  const api = useApi();
+  // Name and short account number; the card still shows the e-mail if this call fails.
+  const me = useRemote(
+    () => (signedIn ? auth.withAuth((token) => api.identity.getMe(token)) : Promise.resolve(null)),
+    [api, auth.withAuth, signedIn],
+  );
 
   const go = (href: Href) => () => router.push(href);
   const item = (icon: IconName, key: MessageKey, href: Href, testID: string, danger?: boolean) => (
@@ -66,17 +74,20 @@ export default function Account() {
           <AppText variant="caption" muted>
             {t('account.signedInAs')}
           </AppText>
-          <AppText variant="label" testID="account-identifier" selectable>
-            {auth.session?.identifier}
-          </AppText>
-          {auth.userId ? (
-            <AppText variant="caption" muted selectable>
-              {t('account.accountId')}: {auth.userId}
+          {me.data?.full_name ? (
+            <AppText variant="label" testID="account-name">
+              {me.data.full_name}
             </AppText>
           ) : null}
-          <AppText variant="caption" muted>
-            {t('account.profilePending')}
+          <AppText variant={me.data?.full_name ? 'body' : 'label'} testID="account-identifier" selectable>
+            {auth.session?.identifier}
           </AppText>
+          {me.data?.account_number ? (
+            <AppText variant="caption" muted selectable testID="account-number">
+              {t('profile.accountNumber')}: {me.data.account_number}
+            </AppText>
+          ) : null}
+          <Button kind="secondary" label={t('account.profile')} onPress={go('/account/profile')} testID="account-profile" icon="person-circle-outline" />
         </Card>
       ) : (
         <Card>

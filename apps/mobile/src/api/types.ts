@@ -32,6 +32,31 @@ export interface RegisterRequest {
   identifier: string;
   password: string;
   locale?: Locale;
+  full_name?: string;
+  phone?: string;
+  /** ISO 3166-1 alpha-2 of the device region; the server stores XX when unknown. */
+  country?: string;
+}
+
+/** identity: Account (GET/PATCH /v1/auth/me). */
+export interface Account {
+  id: string;
+  /** Short account number, e.g. AEU2611251403001. */
+  account_number: string | null;
+  email: string | null;
+  full_name: string | null;
+  phone: string | null;
+  country: string | null;
+  account_type: 'user' | 'doctor' | 'clinic' | 'lab' | 'hospital';
+  locale: string | null;
+  created_at: string;
+}
+
+/** identity: AccountUpdate — an empty string clears name or phone. */
+export interface AccountUpdate {
+  full_name?: string;
+  phone?: string;
+  locale?: Locale;
 }
 
 export interface LoginRequest {

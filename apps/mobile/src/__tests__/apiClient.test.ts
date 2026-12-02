@@ -102,3 +102,20 @@ describe('public directory cache', () => {
     expect(store.dump()).toEqual({});
   });
 });
+
+describe('identity account profile', () => {
+  it('reads and updates the account holder details with the bearer token', async () => {
+    const account = { id: 'u1', account_number: 'AEU2611251403001', email: 'a@b.co', full_name: 'Sara', phone: null, country: 'AE', account_type: 'user', locale: 'en', created_at: '2026-11-25T10:03:00Z' };
+    const f = jest.fn(async (_url: string, _init?: RequestInit) => jsonResponse(200, account));
+    const client = createApiClient({ identityBaseUrl: 'http://i', providerBaseUrl: 'http://p', fetch: f });
+    await expect(client.identity.getMe('tok')).resolves.toEqual(account);
+    await client.identity.updateMe('tok', { full_name: 'Sara A', phone: '' });
+    const [getUrl, getInit] = f.mock.calls[0]!;
+    const [patchUrl, patchInit] = f.mock.calls[1]!;
+    expect(getUrl).toBe('http://i/v1/auth/me');
+    expect(new Headers(getInit!.headers).get('Authorization')).toBe('Bearer tok');
+    expect(patchUrl).toBe('http://i/v1/auth/me');
+    expect(patchInit!.method).toBe('PATCH');
+    expect(JSON.parse(String(patchInit!.body))).toEqual({ full_name: 'Sara A', phone: '' });
+  });
+});

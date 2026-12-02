@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Healuxa Identity Service API
-  version: 3.4.0
+  version: 3.5.0
   description: >
     Enterprise IAM Open Host Service. Owns the security principal, sessions, tokens, roles,
     permissions, API keys, and service clients. Upstream Conformist to all services.
@@ -90,6 +90,37 @@ paths:
       responses:
         "204": { description: No Content }
         "401": { $ref: "./_shared/components.yaml#/components/responses/Unauthorized" }
+  /auth/me:
+    get:
+      operationId: authGetMe
+      summary: The caller's own account details (name, e-mail, phone, account number)
+      tags: [auth]
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Account" }
+        "401": { $ref: "./_shared/components.yaml#/components/responses/Unauthorized" }
+        "404": { $ref: "./_shared/components.yaml#/components/responses/NotFound" }
+    patch:
+      operationId: authUpdateMe
+      summary: Update the caller's name, phone or language (an empty string clears name or phone)
+      tags: [auth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AccountUpdate" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Account" }
+        "401": { $ref: "./_shared/components.yaml#/components/responses/Unauthorized" }
+        "404": { $ref: "./_shared/components.yaml#/components/responses/NotFound" }
+        "422": { $ref: "./_shared/components.yaml#/components/responses/Unprocessable" }
   /auth/delete-account:
     post:
       operationId: authDeleteAccount
@@ -300,6 +331,39 @@ components:
       properties:
         identifier: { type: string, description: email or phone }
         password: { type: string, minLength: 8 }
+        locale: { type: string, enum: [en, ar, fa, ru] }
+        full_name: { type: string, minLength: 1, maxLength: 120 }
+        phone: { type: string, minLength: 6, maxLength: 32, pattern: "^\\+?[0-9 ()\\-]{6,32}$" }
+        country:
+          type: string
+          maxLength: 8
+          description: ISO 3166-1 alpha-2 of the visitor's country; unknown or malformed values become XX
+        account_type: { type: string, enum: [user, doctor, clinic, lab, hospital] }
+    Account:
+      type: object
+      required: [id, account_number, email, full_name, phone, country, account_type, locale, created_at]
+      properties:
+        id: { type: string }
+        account_number:
+          type: [string, "null"]
+          description: >
+            Short account number, e.g. AEU2611251403001: country (XX if unknown), type letter
+            (U user, D doctor, C clinic, L lab, H hospital), Dubai-time YYMMDD and HHMM of sign-up,
+            then the order within that minute for that country (001, 002, ...).
+          example: AEU2611251403001
+        email: { type: [string, "null"] }
+        full_name: { type: [string, "null"] }
+        phone: { type: [string, "null"] }
+        country: { type: [string, "null"] }
+        account_type: { type: string, enum: [user, doctor, clinic, lab, hospital] }
+        locale: { type: [string, "null"] }
+        created_at: { type: string, format: date-time }
+    AccountUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        full_name: { type: string, maxLength: 120 }
+        phone: { type: string, maxLength: 32 }
         locale: { type: string, enum: [en, ar, fa, ru] }
     LoginRequest:
       type: object
