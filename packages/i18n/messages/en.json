@@ -821,7 +821,20 @@
     "deleteWarning": "Your bookings, requests and profile will be removed or anonymised. Records we must keep by law (such as tax invoices) are retained in anonymised form.",
     "deleteWrongPassword": "The password is incorrect.",
     "deleted": "Your account has been deleted.",
-    "journeyBody": "Your goals, your plan and your next step in one place."
+    "journeyBody": "Your goals, your plan and your next step in one place.",
+    "myProfile": "My profile",
+    "detailsTitle": "Personal details",
+    "detailsLead": "Your name, contact details and account number.",
+    "accountNumber": "Account number",
+    "email": "Email",
+    "emailHint": "Your sign-in email cannot be changed here.",
+    "fullName": "Full name",
+    "phone": "Phone",
+    "phoneHint": "Include the country code, e.g. +971 50 123 4567",
+    "phoneInvalid": "Enter a valid phone number (digits, spaces and an optional +).",
+    "nameTooLong": "Use at most 120 characters.",
+    "detailsSaved": "Your details were saved.",
+    "memberSince": "Member since {date}"
   },
   "bookings": {
     "title": "Bookings",

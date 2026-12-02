@@ -11,6 +11,8 @@ from sqlalchemy.orm import selectinload
 from ulid import ULID
 
 from identity_service.config import settings
+from identity_service.domain.account_number import allocate as allocate_account_number
+from identity_service.domain.account_number import normalise_country
 from identity_service.domain.jwt_service import jwt_service
 from identity_service.domain.schemas import (
     IntrospectionResponse,
@@ -109,6 +111,7 @@ class AuthService:
         *,
         ip: str | None,
         idempotency_key: str | None,
+        country_hint: str | None = None,
     ) -> tuple[TokenResponse, str]:
         body_hash = hash_request_body(body.model_dump())
         if idempotency_key:
@@ -136,11 +139,20 @@ class AuthService:
         )
 
         user_id = str(ULID())
+        account_type = body.account_type or "user"
+        account_number = await allocate_account_number(
+            db, country=body.country or country_hint, account_type=account_type, at=utcnow()
+        )
         user = User(
             id=user_id,
             tenant_id=tenant_id,
             identifier=identifier,
             locale=body.locale,
+            account_number=account_number,
+            full_name=body.full_name,
+            phone=body.phone,
+            country=normalise_country(body.country or country_hint),
+            account_type=account_type,
         )
         credential = Credential(
             id=str(ULID()),
@@ -418,6 +430,8 @@ class AuthService:
         user.identifier = f"deleted:{user.id}"
         user.status = "deleted"
         user.locale = None
+        user.full_name = None
+        user.phone = None
         await db.delete(user.credential)
         await db.execute(delete(UserRole).where(UserRole.user_id == user.id))
         await db.execute(

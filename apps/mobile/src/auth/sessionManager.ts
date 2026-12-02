@@ -69,9 +69,9 @@ export class SessionManager {
     return this.establish(tokens, id.toLowerCase());
   }
 
-  async register(identifier: string, password: string, locale: Locale, idempotencyKey: string) {
+  async register(identifier: string, password: string, locale: Locale, idempotencyKey: string, country?: string) {
     const id = identifier.trim();
-    const tokens = await this.identity.register({ identifier: id, password, locale }, idempotencyKey);
+    const tokens = await this.identity.register({ identifier: id, password, locale, ...(country ? { country } : {}) }, idempotencyKey);
     return this.establish(tokens, id.toLowerCase());
   }
 

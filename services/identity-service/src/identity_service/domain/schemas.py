@@ -8,10 +8,32 @@ from pydantic import BaseModel, Field, field_validator
 NewPassword = Annotated[str, Field(min_length=8)]
 
 
+AccountType = Literal["user", "doctor", "clinic", "lab", "hospital"]
+FullName = Annotated[str, Field(min_length=1, max_length=120)]
+Phone = Annotated[str, Field(min_length=6, max_length=32, pattern=r"^\+?[0-9 ()\-]{6,32}$")]
+
+
+def _clean_text(value: str | None) -> str | None:
+    if value is None:
+        return None
+    value = " ".join(value.split())
+    return value or None
+
+
 class RegisterRequest(BaseModel):
     identifier: str = Field(min_length=3, max_length=320)
     password: NewPassword
     locale: str | None = None
+    full_name: FullName | None = None
+    phone: Phone | None = None
+    # ISO 3166-1 alpha-2 of the visitor's country; unknown or malformed values become XX.
+    country: str | None = Field(default=None, max_length=8)
+    account_type: AccountType | None = None
+
+    @field_validator("full_name", "phone", mode="before")
+    @classmethod
+    def strip_text(cls, value):
+        return _clean_text(value) if isinstance(value, str) else value
 
     @field_validator("locale")
     @classmethod
@@ -94,3 +116,41 @@ class PasswordResetConfirm(BaseModel):
 class ContactResponse(BaseModel):
     channel: Literal["email", "sms"]
     address: str
+
+
+class AccountResponse(BaseModel):
+    """The signed-in account holder's own details (GET /v1/auth/me)."""
+
+    id: str
+    account_number: str | None
+    email: str | None
+    full_name: str | None
+    phone: str | None
+    country: str | None
+    account_type: str
+    locale: str | None
+    created_at: str
+
+
+class AccountUpdate(BaseModel):
+    """PATCH /v1/auth/me: only the fields sent change; an empty string clears name or phone."""
+
+    model_config = {"extra": "forbid"}
+
+    full_name: str | None = Field(default=None, max_length=120)
+    phone: str | None = Field(default=None, max_length=32)
+    locale: Literal["en", "ar", "fa", "ru"] | None = None
+
+    @field_validator("full_name", "phone", mode="before")
+    @classmethod
+    def strip_text(cls, value):
+        return " ".join(value.split()) if isinstance(value, str) else value
+
+    @field_validator("phone")
+    @classmethod
+    def validate_phone(cls, value: str | None) -> str | None:
+        import re
+
+        if value and not re.fullmatch(r"\+?[0-9 ()\-]{6,32}", value):
+            raise ValueError("phone must contain digits, spaces, ( ) - and an optional leading +")
+        return value

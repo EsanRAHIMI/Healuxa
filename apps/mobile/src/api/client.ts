@@ -18,6 +18,8 @@ import type {
 } from './recordsTypes';
 import { buildUrl, type FetchLike, type Query, request } from './http';
 import type {
+  Account,
+  AccountUpdate,
   Appointment,
   Assessment,
   AssessmentResponse,
@@ -74,6 +76,10 @@ export interface IdentityApi {
   deleteAccount(accessToken: string, password: string): Promise<void>;
   /** identity: revokeSession */
   revokeSession(accessToken: string, sessionId: string): Promise<void>;
+  /** identity: authGetMe — the account holder's own details */
+  getMe(accessToken: string): Promise<Account>;
+  /** identity: authUpdateMe */
+  updateMe(accessToken: string, body: AccountUpdate): Promise<Account>;
 }
 
 export interface DirectoryApi {
@@ -313,6 +319,8 @@ export function createApiClient(opts: ApiClientOptions): ApiClient {
         accessToken,
       });
     },
+    getMe: (accessToken) => request<Account>(f, ID, '/v1/auth/me', { accessToken }),
+    updateMe: (accessToken, body) => request<Account>(f, ID, '/v1/auth/me', { method: 'PATCH', accessToken, body }),
   };
 
   const directory: DirectoryApi = {

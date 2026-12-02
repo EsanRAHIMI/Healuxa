@@ -19,6 +19,8 @@ from identity_service.domain import password_reset
 from identity_service.domain.auth_service import auth_service
 from identity_service.domain.idempotency import validate_idempotency_key
 from identity_service.domain.schemas import (
+    AccountResponse,
+    AccountUpdate,
     DeleteAccountRequest,
     IntrospectRequest,
     IntrospectionResponse,
@@ -29,6 +31,7 @@ from identity_service.domain.schemas import (
     RegisterRequest,
     TokenResponse,
 )
+from identity_service.infra.models import User
 from sqlalchemy.ext.asyncio import AsyncSession
 
 router = APIRouter(prefix="/v1/auth", tags=["auth"])
@@ -50,6 +53,8 @@ async def auth_register(
         body,
         ip=get_client_ip(request),
         idempotency_key=idempotency_key,
+        # Set by Cloudflare when the edge sits behind it; the request body's country wins.
+        country_hint=request.headers.get("cf-ipcountry"),
     )
     return JSONResponse(
         status_code=status.HTTP_201_CREATED,
@@ -145,3 +150,47 @@ async def auth_password_reset_confirm(
     """Sets a new password with a single-use reset token and signs out every session."""
     await password_reset.confirm_reset(db, redis, token=body.token, password=body.password)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+def _account(user: User) -> AccountResponse:
+    return AccountResponse(
+        id=user.id,
+        account_number=user.account_number,
+        email=user.identifier if "@" in user.identifier else None,
+        full_name=user.full_name,
+        phone=user.phone,
+        country=user.country,
+        account_type=user.account_type or "user",
+        locale=user.locale,
+        created_at=user.created_at.isoformat(),
+    )
+
+
+async def _load_account(db: AsyncSession, user_id: str) -> User:
+    user = await db.get(User, user_id)
+    if user is None or user.status == "deleted":
+        raise ApiError(status=404, code="not_found", title="Not found", detail="Account not found")
+    return user
+
+
+@router.get("/me", response_model=AccountResponse)
+async def auth_me(db: AsyncSession = Depends(get_db), principal=Depends(get_current_principal)) -> AccountResponse:
+    """The caller's own account details (name, e-mail, phone, account number)."""
+    return _account(await _load_account(db, principal.user_id))
+
+
+@router.patch("/me", response_model=AccountResponse)
+async def auth_update_me(
+    body: AccountUpdate, db: AsyncSession = Depends(get_db), principal=Depends(get_current_principal)
+) -> AccountResponse:
+    user = await _load_account(db, principal.user_id)
+    sent = body.model_fields_set
+    if "full_name" in sent:
+        user.full_name = body.full_name or None
+    if "phone" in sent:
+        user.phone = body.phone or None
+    if "locale" in sent and body.locale:
+        user.locale = body.locale
+    await db.commit()
+    await db.refresh(user)
+    return _account(user)

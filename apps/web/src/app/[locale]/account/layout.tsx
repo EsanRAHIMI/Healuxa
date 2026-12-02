@@ -29,7 +29,7 @@ export default async function AccountLayout({ children, params }: Props) {
           { href: `${base}/concierge`, label: t("concierge.title") },
           { href: `${base}/notifications`, label: t("notifications.title") },
           { href: `${base}/payments`, label: t("payments.title") },
-          { href: `${base}/profile`, label: t("account.privacyPrefs") },
+          { href: `${base}/profile`, label: t("account.myProfile") },
           { href: `${base}/sessions`, label: t("account.sessions") },
         ]}
       />

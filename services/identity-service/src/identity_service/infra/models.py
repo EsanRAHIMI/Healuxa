@@ -30,6 +30,12 @@ class User(Base):
     tenant_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
     identifier: Mapped[str] = mapped_column(String(320), nullable=False)
     locale: Mapped[str | None] = mapped_column(String(8))
+    # Account profile (GET/PATCH /v1/auth/me). account_number: see domain/account_number.py.
+    account_number: Mapped[str | None] = mapped_column(String(24), unique=True)
+    full_name: Mapped[str | None] = mapped_column(String(120))
+    phone: Mapped[str | None] = mapped_column(String(32))
+    country: Mapped[str | None] = mapped_column(String(2))
+    account_type: Mapped[str] = mapped_column(String(16), nullable=False, default="user", server_default="user")
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="active")
     failed_login_attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -43,6 +49,15 @@ class User(Base):
     user_roles: Mapped[list["UserRole"]] = relationship(back_populates="user")
 
     __table_args__ = (UniqueConstraint("tenant_id", "identifier", name="uq_users_tenant_identifier"),)
+
+
+class AccountNumberCounter(Base):
+    """Per-country, per-minute order for account numbers (atomic upsert in account_number.next_sequence)."""
+
+    __tablename__ = "account_number_counters"
+
+    key: Mapped[str] = mapped_column(String(32), primary_key=True)
+    last_seq: Mapped[int] = mapped_column(Integer, nullable=False)
 
 
 class Credential(Base):
