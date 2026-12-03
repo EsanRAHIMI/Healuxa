@@ -1714,7 +1714,7 @@ components:
         status: { type: string, enum: [draft, active, retired] }
         sample_collection: { type: [string, "null"], enum: [in_center, home, both, null], description: "Laboratory tests: where the sample is taken." }
         preparation: { $ref: "#/components/schemas/LocalizedText" }
-        turnaround_hours: { type: [integer, "null"], description: Usual time to the result, in hours. }
+        turnaround_hours: { type: [integer, "null"], description: "Usual time to the result, in hours." }
     ServiceOfferingInput:
       type: object
       additionalProperties: false

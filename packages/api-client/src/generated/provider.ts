@@ -1320,7 +1320,7 @@ export interface components {
              */
             sample_collection?: "in_center" | "home" | "both" | null;
             preparation?: components["schemas"]["LocalizedText"];
-            /** @description Usual time to the result */
+            /** @description Usual time to the result, in hours. */
             turnaround_hours?: number | null;
         };
         ServiceOfferingInput: {
