@@ -199,6 +199,16 @@ class FacilityInvitation(Base):
     """An e-mail invited to a facility role; accepted once, through a link carrying the token."""
 
     __tablename__ = "facility_invitations"
+    __table_args__ = (
+        CheckConstraint("status IN ('pending', 'accepted', 'revoked')", name="ck_facility_invitations_status"),
+        Index(
+            "uq_facility_invitations_pending",
+            "facility_id",
+            "email",
+            unique=True,
+            postgresql_where=text("status = 'pending'"),
+        ),
+    )
 
     id: Mapped[str] = mapped_column(String(26), primary_key=True)
     tenant_id: Mapped[str] = mapped_column(String(64), nullable=False)
