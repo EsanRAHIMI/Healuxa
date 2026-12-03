@@ -125,6 +125,7 @@ class FakeProvider:
     model = "fake-deterministic"
 
     def __init__(self, script: Script | None = None, *, available: bool = True) -> None:
+        self.custom_script = script is not None
         self.script = script or default_script
         self._available = available
         self.requests: list[dict[str, Any]] = []
@@ -137,6 +138,16 @@ class FakeProvider:
         self, *, system: list[dict[str, Any]], messages: list[dict[str, Any]], tools: list[dict[str, Any]]
     ) -> AsyncIterator[TextDelta | ModelStep]:
         self.requests.append({"system": system, "messages": [dict(m) for m in messages], "tools": tools})
+        system_text = " ".join(b.get("text", "") for b in system if isinstance(b, dict))
+        if "[[healuxa-translate]]" in system_text and not self.custom_script:
+            # Deterministic "translation" for local runs: tag the text with each requested language code.
+            import re as _re
+
+            codes = _re.search(r"language codes \(([a-z, ]+)\)", system_text)
+            text = last_user_text(messages)
+            reply = json.dumps({c.strip(): f"[{c.strip()}] {text}" for c in (codes.group(1).split(",") if codes else [])}, ensure_ascii=False)
+            yield ModelStep(assistant_content=[{"type": "text", "text": reply}], text=reply, stop_reason="end_turn", model=self.model)
+            return
         step = self.script(messages)
         index = len(self.requests)
         content: list[dict[str, Any]] = []
