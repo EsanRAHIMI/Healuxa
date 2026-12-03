@@ -22,10 +22,13 @@ from ulid import ULID
 from provider_service.domain.access import conflict, facility_role, forbidden, is_facility_staff, not_found, unprocessable
 from provider_service.domain.providers import utcnow
 from provider_service.clients.services import get_services
-from provider_service.infra.models import Affiliation, CommissionProposal, Facility, FacilityStaff, Provider
+from provider_service.infra.models import Affiliation, CommissionProposal, Facility, FacilityStaff, PlatformFeeChange, Provider
 
 Side = Literal["facility", "provider"]
 FACILITY_ROLES = ("facility_admin", "billing")
+#: only the super admin holds it (identity-service ADMIN_PERMISSIONS)
+FEE_PERMISSION = "commission:manage"
+MAX_PLATFORM_FEE_BPS = 5000
 
 
 class ProposalInput(BaseModel):
@@ -71,6 +74,8 @@ class Agreement(BaseModel):
     agreed_at: str | None
     pending: Proposal | None
     history: list[Proposal]
+    #: Healuxa's commission for this business set by the super admin; None = platform default
+    platform_fee_bps: int | None = None
     #: sides the caller acts for in this pair
     my_sides: list[Side]
 
@@ -133,6 +138,7 @@ async def _agreement(db: AsyncSession, principal: Principal, facility: Facility,
         agreed_at=accepted.decided_at.isoformat() if accepted and accepted.decided_at else None,
         pending=_view(pending) if pending else None,
         history=[_view(r) for r in rows],
+        platform_fee_bps=facility.platform_fee_bps,
         my_sides=await _sides(db, principal, facility.id, provider),
     )
 
@@ -241,6 +247,101 @@ async def agreed_share(db: AsyncSession, tenant_id: str, facility_id: str, provi
     )
     return (row.business_share_bps, row.id) if row else (None, None)
 
+
+async def business_platform_fee(db: AsyncSession, tenant_id: str, facility_id: str) -> int | None:
+    """The business's own Healuxa commission rate (for payment-service), or None for the platform default."""
+    return await db.scalar(select(Facility.platform_fee_bps).where(Facility.id == facility_id, Facility.tenant_id == tenant_id))
+
+
+class PlatformFeeInput(BaseModel):
+    model_config = {"extra": "forbid"}
+
+    #: basis points (1000 = 10%); null returns the business to the platform default
+    platform_fee_bps: int | None = Field(ge=0, le=MAX_PLATFORM_FEE_BPS)
+    note: str | None = Field(default=None, max_length=1000)
+
+
+class PlatformFeeChangeView(BaseModel):
+    id: str
+    old_bps: int | None
+    new_bps: int | None
+    changed_by: str
+    note: str | None
+    created_at: str
+
+
+class BusinessPlatformFee(BaseModel):
+    facility_id: str
+    facility_name: str
+    type: str
+    city: str | None
+    verification_status: str
+    is_test: bool
+    platform_fee_bps: int | None
+    history: list[PlatformFeeChangeView]
+
+
+async def _fee_view(db: AsyncSession, facility: Facility, *, with_history: bool) -> BusinessPlatformFee:
+    history: list[PlatformFeeChangeView] = []
+    if with_history:
+        rows = await db.scalars(
+            select(PlatformFeeChange)
+            .where(PlatformFeeChange.facility_id == facility.id)
+            .order_by(PlatformFeeChange.created_at.desc(), PlatformFeeChange.id.desc())
+        )
+        history = [
+            PlatformFeeChangeView(
+                id=r.id, old_bps=r.old_bps, new_bps=r.new_bps, changed_by=r.changed_by, note=r.note, created_at=r.created_at.isoformat()
+            )
+            for r in rows
+        ]
+    return BusinessPlatformFee(
+        facility_id=facility.id,
+        facility_name=facility.name,
+        type=facility.type,
+        city=facility.city,
+        verification_status=facility.verification_status,
+        is_test=bool(facility.is_test),
+        platform_fee_bps=facility.platform_fee_bps,
+        history=history,
+    )
+
+
+async def list_platform_fees(db: AsyncSession, principal: Principal, *, q: str | None, limit: int, offset: int) -> tuple[list[BusinessPlatformFee], bool]:
+    stmt = select(Facility).where(Facility.tenant_id == principal.tenant_id)
+    if q:
+        stmt = stmt.where(Facility.name.ilike(f"%{q.replace('%', '').replace('_', '')}%"))
+    rows = list(await db.scalars(stmt.order_by(Facility.name, Facility.id).offset(offset).limit(limit + 1)))
+    return [await _fee_view(db, f, with_history=False) for f in rows[:limit]], len(rows) > limit
+
+
+async def get_platform_fee(db: AsyncSession, principal: Principal, facility_id: str) -> BusinessPlatformFee:
+    facility = await db.get(Facility, facility_id)
+    if facility is None or facility.tenant_id != principal.tenant_id:
+        raise not_found("Facility")
+    return await _fee_view(db, facility, with_history=True)
+
+
+async def set_platform_fee(db: AsyncSession, principal: Principal, facility_id: str, body: PlatformFeeInput) -> BusinessPlatformFee:
+    """Super admin only: set (or clear) the business's Healuxa commission. Applies to new quotes only."""
+    facility = await db.scalar(select(Facility).where(Facility.id == facility_id).with_for_update())
+    if facility is None or facility.tenant_id != principal.tenant_id:
+        raise not_found("Facility")
+    if facility.platform_fee_bps != body.platform_fee_bps:
+        db.add(
+            PlatformFeeChange(
+                id=str(ULID()),
+                tenant_id=facility.tenant_id,
+                facility_id=facility.id,
+                old_bps=facility.platform_fee_bps,
+                new_bps=body.platform_fee_bps,
+                changed_by=principal.user_id,
+                note=(body.note or "").strip() or None,
+            )
+        )
+        facility.platform_fee_bps = body.platform_fee_bps
+        await db.commit()
+    return await _fee_view(db, facility, with_history=True)
 
 
 async def _notify(db: AsyncSession, proposal: CommissionProposal, facility: Facility, provider: Provider, *, to_side: Side, template: str) -> None:

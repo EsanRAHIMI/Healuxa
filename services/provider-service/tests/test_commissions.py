@@ -92,3 +92,43 @@ async def test_internal_lookup_needs_service_credentials(client: AsyncClient) ->
     s = await practice(client)
     params = {"tenant_id": "healuxa-dubai", "facility_id": s["facility"]["id"], "provider_id": s["provider"]["id"]}
     assert (await client.get("/v1/internal/commissions/agreed", params=params, headers=user(s["admin"]))).status_code == 403
+
+
+def superadmin() -> dict[str, str]:
+    return principal_headers(new_user(), permissions="commission:manage")
+
+
+async def test_super_admin_sets_a_business_rate_with_history(client: AsyncClient, services) -> None:
+    s = await practice(client)
+    fid = s["facility"]["id"]
+    assert (await _agreed(client, s))["platform_fee_bps"] is None
+    url = f"/v1/admin/facilities/{fid}/platform-fee"
+    # The business and ordinary staff cannot change it
+    for headers in (user(s["admin"]), staff()):
+        assert (await client.put(url, json={"platform_fee_bps": 500}, headers=headers)).status_code == 403
+        assert (await client.get("/v1/admin/platform-fees", headers=headers)).status_code == 403
+    assert (await client.put(url, json={"platform_fee_bps": 6000}, headers=superadmin())).status_code == 422
+
+    set_ = await ok(await client.put(url, json={"platform_fee_bps": 750, "note": "launch partner"}, headers=superadmin()))
+    assert set_["platform_fee_bps"] == 750
+    assert [(h["old_bps"], h["new_bps"], h["note"]) for h in set_["history"]] == [(None, 750, "launch partner")]
+    assert (await _agreed(client, s))["platform_fee_bps"] == 750
+    # Saving the same rate again adds no history; clearing returns to the default
+    await ok(await client.put(url, json={"platform_fee_bps": 750}, headers=superadmin()))
+    cleared = await ok(await client.put(url, json={"platform_fee_bps": None}, headers=superadmin()))
+    assert cleared["platform_fee_bps"] is None
+    assert [(h["old_bps"], h["new_bps"]) for h in cleared["history"]] == [(750, None), (None, 750)]
+    assert (await _agreed(client, s))["platform_fee_bps"] is None
+
+    listing = await ok(await client.get("/v1/admin/platform-fees", params={"q": s["facility"]["name"][:6]}, headers=superadmin()))
+    assert fid in [row["facility_id"] for row in listing["data"]]
+
+
+async def test_business_sees_its_rate_read_only(client: AsyncClient, services) -> None:
+    s = await practice(client)
+    fid = s["facility"]["id"]
+    await ok(await client.put(f"/v1/admin/facilities/{fid}/platform-fee", json={"platform_fee_bps": 1200}, headers=superadmin()))
+    mine = await ok(await client.get(f"/v1/facilities/{fid}", headers=user(s["admin"])))
+    assert mine["platform_fee_bps"] == 1200
+    public = await ok(await client.get(f"/v1/facilities/{fid}"))
+    assert public["platform_fee_bps"] is None

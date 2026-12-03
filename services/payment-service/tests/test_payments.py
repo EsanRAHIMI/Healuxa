@@ -276,3 +276,16 @@ async def test_agreed_commission_split_is_used_in_the_quote(client: AsyncClient,
     nets = {line["code"]: line["net_minor"] for line in quote["lines"]}
     assert nets == {"professional_fee": 37_800, "facility_fee": 25_200, "platform_fee": 7_000}
     assert quote["subtotal"]["amount_minor"] == 70_000
+
+
+async def test_business_commission_rate_set_by_the_super_admin_is_used(client: AsyncClient, catalog) -> None:
+    """A business-specific Healuxa rate (here 15%) replaces the platform default in the quote."""
+    user = new_id()
+    appointment, offering = await booked_appointment(catalog, user)
+    catalog.shares = {(offering.facility_id, offering.provider_id): 4_000}
+    catalog.fees = {offering.facility_id: 1_500}
+    quote = await quote_for(client, user, appointment)
+    nets = {line["code"]: line["net_minor"] for line in quote["lines"]}
+    # 700.00 - 15% = 595.00; business 40% = 238.00, doctor 357.00
+    assert nets == {"professional_fee": 35_700, "facility_fee": 23_800, "platform_fee": 10_500}
+    assert quote["subtotal"]["amount_minor"] == 70_000

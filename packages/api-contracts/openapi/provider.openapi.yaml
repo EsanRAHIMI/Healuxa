@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Healuxa Provider Service API
-  version: 3.12.0
+  version: 3.13.0
   description: >
     Provider & Catalog Open Host Service. Owns typed providers, their professional credentials and
     verification, facilities (clinics/hospitals) and branches, provider–facility affiliations, the
@@ -1018,6 +1018,70 @@ paths:
                   page: { $ref: "./_shared/components.yaml#/components/schemas/PageMeta" }
         "401": { $ref: "./_shared/components.yaml#/components/responses/Unauthorized" }
         "403": { $ref: "./_shared/components.yaml#/components/responses/Forbidden" }
+  /admin/platform-fees:
+    get:
+      operationId: listPlatformFees
+      summary: Super admin — every business with its Healuxa commission (null = platform default)
+      tags: [admin]
+      x-required-permission: commission:manage
+      parameters:
+        - { name: q, in: query, description: Part of the business name, schema: { type: string, maxLength: 100 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+        - { name: offset, in: query, schema: { type: integer, minimum: 0, maximum: 100000, default: 0 } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, has_more]
+                properties:
+                  data: { type: array, items: { $ref: "#/components/schemas/BusinessPlatformFee" } }
+                  has_more: { type: boolean }
+        "401": { $ref: "./_shared/components.yaml#/components/responses/Unauthorized" }
+        "403": { $ref: "./_shared/components.yaml#/components/responses/Forbidden" }
+  /admin/facilities/{facility_id}/platform-fee:
+    parameters:
+      - { name: facility_id, in: path, required: true, schema: { type: string, pattern: "^[A-Za-z0-9-]{10,36}$" } }
+    get:
+      operationId: getPlatformFee
+      summary: Super admin — a business's Healuxa commission and every change to it
+      tags: [admin]
+      x-required-permission: commission:manage
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BusinessPlatformFee" }
+        "403": { $ref: "./_shared/components.yaml#/components/responses/Forbidden" }
+        "404": { $ref: "./_shared/components.yaml#/components/responses/NotFound" }
+    put:
+      operationId: setPlatformFee
+      summary: Super admin — set the business's Healuxa commission (basis points), or null for the platform default; applies to new quotes
+      tags: [admin]
+      x-required-permission: commission:manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [platform_fee_bps]
+              properties:
+                platform_fee_bps: { type: [integer, "null"], minimum: 0, maximum: 5000, description: "Basis points; 1000 = 10%. Null = platform default." }
+                note: { type: string, maxLength: 1000 }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BusinessPlatformFee" }
+        "403": { $ref: "./_shared/components.yaml#/components/responses/Forbidden" }
+        "404": { $ref: "./_shared/components.yaml#/components/responses/NotFound" }
+        "422": { $ref: "./_shared/components.yaml#/components/responses/Unprocessable" }
   /admin/catalog-imports/template:
     get:
       operationId: downloadCatalogImportTemplate
@@ -1197,6 +1261,30 @@ components:
         decided_at: { type: [string, "null"], format: date-time }
         decision_note: { type: [string, "null"] }
         created_at: { type: string, format: date-time }
+    BusinessPlatformFee:
+      type: object
+      required: [facility_id, facility_name, type, city, verification_status, is_test, platform_fee_bps, history]
+      properties:
+        facility_id: { type: string }
+        facility_name: { type: string }
+        type: { $ref: "#/components/schemas/FacilityType" }
+        city: { type: [string, "null"] }
+        verification_status: { $ref: "#/components/schemas/VerificationStatus" }
+        is_test: { type: boolean }
+        platform_fee_bps: { type: [integer, "null"], description: Basis points; null = platform default. }
+        history:
+          type: array
+          description: Changes, newest first (empty in the list view).
+          items:
+            type: object
+            required: [id, old_bps, new_bps, changed_by, note, created_at]
+            properties:
+              id: { type: string }
+              old_bps: { type: [integer, "null"] }
+              new_bps: { type: [integer, "null"] }
+              changed_by: { type: string }
+              note: { type: [string, "null"] }
+              created_at: { type: string, format: date-time }
     CommissionAgreement:
       type: object
       required: [facility_id, facility_name, provider_id, provider_name, business_share_bps, agreed_at, pending, history, my_sides]
@@ -1209,6 +1297,7 @@ components:
         agreed_at: { type: [string, "null"], format: date-time }
         pending: { oneOf: [{ $ref: "#/components/schemas/CommissionProposal" }, { type: "null" }] }
         history: { type: array, items: { $ref: "#/components/schemas/CommissionProposal" } }
+        platform_fee_bps: { type: [integer, "null"], description: "Healuxa's commission for this business set by the super admin; null = platform default." }
         my_sides: { type: array, items: { type: string, enum: [facility, provider] } }
     SchedulingContext:
       type: object
@@ -1504,6 +1593,7 @@ components:
         submitted_at: { type: [string, "null"], format: date-time, description: Staff view only. }
         review_note: { type: [string, "null"], description: Staff view only. }
         review_fields: { type: array, items: { $ref: "#/components/schemas/FacilityField" }, description: Fields a reviewer asked to correct. }
+        platform_fee_bps: { type: [integer, "null"], description: "Healuxa's commission for this business in basis points, set by the super admin (private view only); null = platform default." }
         private_view: { type: boolean, description: True when the caller sees the private view (facility staff or platform reviewers). }
         my_role: { oneOf: [{ $ref: "#/components/schemas/StaffRole" }, { type: "null" }], description: The caller's role at this facility. }
     FacilityField:

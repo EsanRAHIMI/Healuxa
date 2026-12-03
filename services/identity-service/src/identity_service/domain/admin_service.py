@@ -31,6 +31,8 @@ ADMIN_PERMISSIONS = (
     "iam:write",
     "sessions:revoke",
     "audit:read",
+    # Healuxa's commission per business (provider-service /v1/admin/platform-fees)
+    "commission:manage",
 )
 STATUSES = ("active", "suspended")
 

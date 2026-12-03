@@ -107,6 +107,7 @@ class Facility(Base):
     __table_args__ = (
         UniqueConstraint("tenant_id", "license_authority", "license_number", name="uq_facilities_license"),
         Index("ix_facilities_directory", "tenant_id", "status", "verification_status"),
+        CheckConstraint("platform_fee_bps IS NULL OR platform_fee_bps BETWEEN 0 AND 5000", name="ck_facilities_platform_fee"),
         Index(
             "uq_facilities_external_ref",
             "tenant_id",
@@ -134,6 +135,8 @@ class Facility(Base):
     submitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Fields a reviewer asked to correct (request_changes).
     review_fields: Mapped[list[str]] = mapped_column(JSONB, nullable=False, server_default=text("'[]'::jsonb"))
+    # Healuxa's commission for this business (basis points), set by the super admin; NULL = platform default.
+    platform_fee_bps: Mapped[int | None] = mapped_column(Integer)
     website: Mapped[str | None] = mapped_column(String(300))
     phone: Mapped[str | None] = mapped_column(String(32))
     status: Mapped[str] = mapped_column(String(16), nullable=False, server_default="pending")
@@ -248,6 +251,22 @@ class CommissionProposal(Base):
     decided_by: Mapped[str | None] = mapped_column(String(36))
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     decision_note: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class PlatformFeeChange(Base):
+    """One change of a business's Healuxa commission rate (who, when, from what to what, why)."""
+
+    __tablename__ = "platform_fee_changes"
+    __table_args__ = (Index("ix_platform_fee_changes_facility", "facility_id", "created_at"),)
+
+    id: Mapped[str] = mapped_column(String(26), primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    facility_id: Mapped[str] = mapped_column(String(26), ForeignKey("facilities.id", ondelete="CASCADE"), nullable=False)
+    old_bps: Mapped[int | None] = mapped_column(Integer)
+    new_bps: Mapped[int | None] = mapped_column(Integer)
+    changed_by: Mapped[str] = mapped_column(String(36), nullable=False)
+    note: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
