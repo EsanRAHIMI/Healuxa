@@ -90,7 +90,8 @@ Compose marks every **required** variable as `${VAR:?}`, so the stack refuses to
 | `PUSH_DRIVER`, `APNS_KEY_P8`, `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_BUNDLE_ID`, `FCM_SERVICE_ACCOUNT_JSON` | `log`, …, `ae.healuxa.app` | Native push |
 | `APPLE_TEAM_ID`, `ANDROID_CERT_SHA256` | empty | Serve `/.well-known/apple-app-site-association` and `assetlinks.json`; both return 404 while unset. The Apple Team ID is `4A6WSFKR2T`. |
 | `NEXT_PUBLIC_GA_MEASUREMENT_ID`, `NEXT_PUBLIC_META_PIXEL_ID` | empty | Ad measurement, loaded only after consent |
-| `SELLER_LEGAL_NAME`, `SELLER_ADDRESS`, `SELLER_TRN`, `TAX_CONFIG_REVIEWED`, `PLATFORM_FEE_BPS`, `PLATFORM_FEE_FIXED_MINOR` | empty, `false`, `0`, `0` | Invoices and fees; set these before real transactions |
+| `SELLER_LEGAL_NAME`, `SELLER_ADDRESS`, `SELLER_TRN`, `TAX_CONFIG_REVIEWED`, `PLATFORM_FEE_FIXED_MINOR` | empty, `false`, `0` | Invoices and fees; set these before real transactions |
+| `PLATFORM_FEE_BPS` | `1000` (10%) | Healuxa's commission, taken out of the service price (not added to the patient's bill). Leave unset to keep 10%; businesses cannot change it. |
 | `SUPPORT_EMAIL`, `SUPPORT_PHONE`, `SUPPORT_WHATSAPP` | empty | Contact details shown on the site |
 | `APP_VERSION` | empty | Build label shown in health output |
 | `SUPERADMIN_EMAILS` | empty | Comma-separated e-mails of the super admins (full admin console at `/admin`). Applied when identity-service starts; the account must already exist. Empty leaves roles unchanged. |
@@ -106,7 +107,7 @@ Leave `JWT_PRIVATE_KEY_PEM` **absent**, not empty, so identity uses its database
   | Service | Head |
   |---|---|
   | identity-service | `0018_admin_console` |
-  | provider-service | `0004_business_onboarding` |
+  | provider-service | `0005_commission_agreements` |
   | transformation-engine | `0007_care_orchestration` |
   | notification-service | `0002_delivery_secret_params` |
   | ai-orchestrator | `0001_ai_sessions` (new `ai` database) |

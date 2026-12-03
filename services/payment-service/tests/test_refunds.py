@@ -32,12 +32,12 @@ async def test_partial_then_full_refund(client: AsyncClient, gateway, catalog) -
     payment = await ok(await client.get(f"/v1/payments/{pid}", headers=customer(user)))
     assert payment["status"] == "partially_refunded" and payment["amount_refunded_minor"] == 20_000
     rest = await ok(await refund(client, pid, {"reason": "requested_by_customer"}), 201)
-    assert rest["amount"]["amount_minor"] == 77_175 - 20_000
+    assert rest["amount"]["amount_minor"] == 73_500 - 20_000
     payment = await ok(await client.get(f"/v1/payments/{pid}", headers=customer(user)))
     assert payment["status"] == "refunded"
     events = await outbox("payment.refunded")
     assert [e["payload"]["fully_refunded"] for e in events] == [False, True]
-    assert events[-1]["payload"]["total_refunded"]["amount_minor"] == 77_175
+    assert events[-1]["payload"]["total_refunded"]["amount_minor"] == 73_500
     listed = await ok(await client.get(f"/v1/payments/{pid}/refunds", headers=customer(user)))
     assert len(listed["data"]) == 2
 
@@ -45,11 +45,11 @@ async def test_partial_then_full_refund(client: AsyncClient, gateway, catalog) -
 async def test_refund_cannot_exceed_captured(client: AsyncClient, gateway, catalog) -> None:
     paid = await paid_appointment(client, gateway, catalog, new_id())
     pid = paid["payment"]["id"]
-    too_much = await refund(client, pid, {"amount_minor": 77_176, "reason": "goodwill"})
+    too_much = await refund(client, pid, {"amount_minor": 73_501, "reason": "goodwill"})
     assert too_much.status_code == 422
-    await ok(await refund(client, pid, {"amount_minor": 77_000, "reason": "goodwill"}), 201)
-    assert (await refund(client, pid, {"amount_minor": 176, "reason": "goodwill"})).status_code == 422
-    await ok(await refund(client, pid, {"amount_minor": 175, "reason": "goodwill"}), 201)
+    await ok(await refund(client, pid, {"amount_minor": 73_000, "reason": "goodwill"}), 201)
+    assert (await refund(client, pid, {"amount_minor": 501, "reason": "goodwill"})).status_code == 422
+    await ok(await refund(client, pid, {"amount_minor": 500, "reason": "goodwill"}), 201)
     assert (await refund(client, pid, {"reason": "goodwill"})).status_code == 409  # fully refunded
 
 
@@ -134,13 +134,13 @@ async def test_refund_policy_windows(client: AsyncClient, gateway, catalog) -> N
 
     assert (await policy(scheduled - timedelta(hours=30)))["rule"] == "full_before_window"
     partial = await policy(scheduled - timedelta(hours=2))
-    assert partial["rule"] == "partial_inside_window" and partial["refundable_minor"] == 38_588  # 50% half-up
+    assert partial["rule"] == "partial_inside_window" and partial["refundable_minor"] == 36_750  # 50% half-up
     assert (await policy(scheduled + timedelta(minutes=1)))["refundable_minor"] == 0
     applied = await ok(
         await refund(client, pid, {"apply_policy": True, "cancelled_at": (scheduled - timedelta(hours=2)).isoformat(), "reason": "appointment_cancelled"}),
         201,
     )
-    assert applied["amount"]["amount_minor"] == 38_588
+    assert applied["amount"]["amount_minor"] == 36_750
     late = await refund(client, pid, {"apply_policy": True, "cancelled_at": (scheduled + timedelta(hours=1)).isoformat(), "reason": "appointment_cancelled"})
     assert late.status_code == 422
     assert (await client.get(f"/v1/payments/{pid}/refund-policy", headers=customer(new_id()))).status_code == 404

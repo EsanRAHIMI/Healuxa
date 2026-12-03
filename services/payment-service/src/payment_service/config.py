@@ -87,9 +87,11 @@ class Settings(ServiceSettings):
     currency: str = "AED"
 
     # ── Pricing & tax (VAT configuration PENDING ACCOUNTANT REVIEW) ────────
-    platform_fee_bps: int = 500
+    # Healuxa's commission, deducted from the service price (not added to the patient's bill).
+    # Fixed by Healuxa; businesses cannot change it.
+    platform_fee_bps: int = 1000
     platform_fee_fixed_minor: int = 0
-    platform_fee_label: str = "Healuxa coordination fee"
+    platform_fee_label: str = "Healuxa commission"
     vat_name: str = "VAT"
     vat_rates_bps: dict[str, int] = DEFAULT_VAT_RATES_BPS
     tax_config_reviewed: bool = False
@@ -108,6 +110,7 @@ class Settings(ServiceSettings):
 
     # ── Integrations ────────────────────────────────────────────────────────
     provider_service_url: str = "http://localhost:8005"
+    identity_service_token_url: str = "http://localhost:8001/v1/auth/service-token"
     membership_payments_enabled: bool = False
 
     @model_validator(mode="after")

@@ -66,7 +66,7 @@ export const en = {
   'fees.from': 'From {amount}',
   'fees.onRequest': 'Price on request',
   'fees.inconsistent': 'The published fee breakdown does not add up. Please confirm the price before booking.',
-  'fees.disclaimer': 'Fees are set by the practitioner and the facility. Taxes or platform fees, if any, are shown at booking.',
+  'fees.disclaimer': "Fees are set by the practitioner and the facility. The price includes Healuxa's service commission; taxes, if any, are shown at booking.",
 
   'facility.about': 'About',
   'facility.branches': 'Locations',

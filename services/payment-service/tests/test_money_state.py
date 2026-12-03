@@ -56,13 +56,24 @@ def test_unknown_tax_category_is_refused() -> None:
 def test_appointment_breakdown_is_transparent() -> None:
     lines = appointment_lines(50_000, 20_000, "prov", "fac")
     codes = [(line.code, line.net_minor, line.vat_minor, line.payee_type) for line in lines]
-    # default platform fee 5% of 700.00 = 35.00; VAT 5% on every line
+    # Healuxa's 10% (70.00) comes out of the 700.00 price; the 630.00 left is split in proportion to
+    # the professional and facility fees (5:2); VAT 5% on every line
     assert codes == [
-        ("professional_fee", 50_000, 2_500, "provider"),
-        ("facility_fee", 20_000, 1_000, "facility"),
-        ("platform_fee", 3_500, 175, "healuxa"),
+        ("professional_fee", 45_000, 2_250, "provider"),
+        ("facility_fee", 18_000, 900, "facility"),
+        ("platform_fee", 7_000, 350, "healuxa"),
     ]
-    assert totals(lines) == (73_500, 3_675, 77_175)
+    assert totals(lines) == (70_000, 3_500, 73_500)
+
+
+def test_agreed_business_share_splits_the_remainder() -> None:
+    lines = appointment_lines(50_000, 20_000, "prov", "fac", business_share_bps=3_000)
+    nets = {line.code: line.net_minor for line in lines}
+    # 700.00 - 10% = 630.00; business 30% = 189.00, doctor 441.00
+    assert nets == {"professional_fee": 44_100, "facility_fee": 18_900, "platform_fee": 7_000}
+    assert sum(nets.values()) == 70_000
+    solo = appointment_lines(50_000, 0, "prov", None)
+    assert {line.code: line.net_minor for line in solo} == {"professional_fee": 45_000, "platform_fee": 5_000}
 
 
 def test_allocate_is_exact_bounded_and_complete() -> None:

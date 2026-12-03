@@ -32,7 +32,7 @@ async def test_clean_period_reconciles(client: AsyncClient, gateway, catalog) ->
     assert again["imported"] == 0 and again["skipped"] == first["imported"]
     report = await _report(client)
     assert report["mismatches"] == [], report["mismatches"]
-    assert report["totals"]["captured_minor"] == 2 * 77_175 and report["totals"]["refunded_minor"] == 5000
+    assert report["totals"]["captured_minor"] == 2 * 73_500 and report["totals"]["refunded_minor"] == 5000
     assert report["matched"] == 4
 
 
@@ -72,12 +72,12 @@ async def test_settlement_report_for_payee_members_only(client: AsyncClient, gat
         await ok(await client.post("/v1/payments/payees/members", json={"payee_type": payee_type, "payee_id": payee_id, "user_id": user}, headers=staff()), 201)
     params = {"payee_type": "provider", "payee_id": provider_id}
     report = await ok(await client.get("/v1/payments/settlements/report", params=params, headers=customer(provider_user)))
-    assert report["gross_minor"] == 50_000 and 0 < report["refunded_minor"] < 10_500 and report["net_minor"] == 50_000 - report["refunded_minor"]
+    assert report["gross_minor"] == 45_000 and 0 < report["refunded_minor"] < 10_500 and report["net_minor"] == 45_000 - report["refunded_minor"]
     assert "user_id" not in str(report)  # no customer identifiers for providers
     assert (await client.get("/v1/payments/settlements/report", params=params, headers=customer(facility_user))).status_code == 404
     assert (await client.get("/v1/payments/settlements/report", params=params, headers=customer(stranger))).status_code == 404
     facility = await ok(await client.get("/v1/payments/settlements/report", params={"payee_type": "facility", "payee_id": facility_id}, headers=customer(facility_user)))
-    assert facility["gross_minor"] == 20_000
+    assert facility["gross_minor"] == 18_000
     finance = await ok(await client.get("/v1/payments/settlements/report", params=params, headers=staff()))
     assert finance["net_minor"] == report["net_minor"]
     assert (await client.post("/v1/payments/payees/members", json={"payee_type": "provider", "payee_id": provider_id, "user_id": stranger},
