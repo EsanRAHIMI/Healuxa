@@ -44,7 +44,8 @@ def _emails(raw: str | None) -> set[str]:
 
 
 async def sync_superadmins(db: AsyncSession, raw_emails: str | None, *, tenant_id: str | None = None) -> None:
-    """Refresh the superadmin role's permissions; when ``raw_emails`` is set, make its members exactly those accounts."""
+    """Refresh the superadmin role's permissions; when ``raw_emails`` lists e-mails, make its members exactly those
+    accounts. Unset or empty leaves memberships unchanged (so a missing setting never locks everyone out)."""
     tenant = tenant_id or settings.tenant_default
     role = await db.scalar(select(Role).where(Role.tenant_id == tenant, Role.name == SUPERADMIN))
     if role is None:
@@ -56,13 +57,13 @@ async def sync_superadmins(db: AsyncSession, raw_emails: str | None, *, tenant_i
     for p in others:
         perms.update(p or [])
     role.permissions = sorted(perms)
-    if raw_emails is not None:
+    if raw_emails is not None and raw_emails.strip():
         wanted = _emails(raw_emails)
         ids = set(
             await db.scalars(
                 select(User.id).where(User.tenant_id == tenant, User.status == "active", func.lower(User.identifier).in_(wanted))
             )
-        ) if wanted else set()
+        )
         current = set(await db.scalars(select(UserRole.user_id).where(UserRole.role_id == role.id)))
         for user_id in ids - current:
             db.add(UserRole(user_id=user_id, role_id=role.id))

@@ -50,7 +50,10 @@ async def test_bootstrap_grants_and_removes_superadmin(client: AsyncClient) -> N
         await sync_superadmins(db, None)  # unset: memberships stay
     assert (await client.get("/v1/iam/stats", headers=await _login(client, email))).status_code == 200
     async with SessionLocal() as db:
-        await sync_superadmins(db, "")  # set but empty: nobody is super admin
+        await sync_superadmins(db, "  ")  # empty: unchanged (a missing setting never locks everyone out)
+    assert (await client.get("/v1/iam/stats", headers=await _login(client, email))).status_code == 200
+    async with SessionLocal() as db:
+        await sync_superadmins(db, "someone-else@example.com")  # e-mail removed from the list: access removed
     assert (await client.get("/v1/iam/stats", headers=await _login(client, email))).status_code == 403
 
 
