@@ -10,6 +10,7 @@ from healuxa_py_common.events.outbox_sql import SqlOutboxStore
 from healuxa_py_common.events.runtime import EventRuntime
 from healuxa_py_common.observability.metrics import metrics_payload
 from healuxa_py_common.observability.tracing import TraceMiddleware, configure_logging, get_trace_id
+from identity_service.api.admin import router as admin_router
 from identity_service.api.auth import router as auth_router
 from identity_service.api.deps import get_db
 from identity_service.api.iam import router as iam_router
@@ -18,6 +19,7 @@ from identity_service.api.people import router as people_router
 from identity_service.api.sessions import router as sessions_router
 from identity_service.api.well_known import router as well_known_router
 from identity_service.config import settings
+from identity_service.domain import admin_service
 from identity_service.domain.jwt_service import jwt_service
 from identity_service.domain.security import hash_client_secret
 from identity_service.infra.db import SessionLocal, engine
@@ -47,6 +49,8 @@ async def lifespan(app: FastAPI):
     configure_logging(settings.service_name, settings.log_level)
     async with SessionLocal() as db:
         await jwt_service.ensure_active_key(db)
+    async with SessionLocal() as db:
+        await admin_service.sync_superadmins(db, settings.superadmin_emails)
     await _seed_service_client()
     runtime: EventRuntime | None = None
     if settings.nats_enabled:
@@ -77,6 +81,7 @@ def create_app() -> FastAPI:
     app.include_router(iam_router)
     app.include_router(internal_router)
     app.include_router(people_router)
+    app.include_router(admin_router)
 
     @app.exception_handler(ApiError)
     async def handle_api_error(request: Request, exc: ApiError) -> JSONResponse:

@@ -250,6 +250,11 @@ class AuthService:
         if user.locked_until and user.locked_until > utcnow():
             raise ApiError(status=429, code="rate_limited", title="Too many requests", detail="Account locked")
 
+        if user.status != "active":
+            await _record_login(db, identifier=identifier, user_id=user.id, success=False, ip=ip, reason="account_suspended")
+            await db.commit()
+            raise ApiError(status=403, code="forbidden", title="Forbidden", detail="This account is suspended")
+
         if not verify_password(body.password, user.credential.password_hash):
             user.failed_login_attempts += 1
             if user.failed_login_attempts >= settings.login_max_attempts:
@@ -315,7 +320,7 @@ class AuthService:
             raise ApiError(status=401, code="unauthorized", title="Unauthorized", detail="Invalid refresh token")
 
         user = await db.get(User, session.user_id)
-        if not user:
+        if not user or user.status != "active":
             raise ApiError(status=401, code="unauthorized", title="Unauthorized", detail="Invalid refresh token")
 
         session.previous_refresh_token_hash = session.refresh_token_hash

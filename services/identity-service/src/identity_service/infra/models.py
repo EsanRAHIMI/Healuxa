@@ -140,6 +140,20 @@ class UserRole(Base):
     role: Mapped[Role] = relationship(back_populates="user_roles")
 
 
+class AdminAuditLog(Base):
+    """What staff did in the admin console (who, what, to whom, when). Never holds secrets."""
+
+    __tablename__ = "admin_audit_log"
+
+    id: Mapped[str] = mapped_column(String(26), primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    actor_user_id: Mapped[str | None] = mapped_column(String(26))
+    action: Mapped[str] = mapped_column(String(64), nullable=False)
+    target_user_id: Mapped[str | None] = mapped_column(String(26))
+    detail: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict, server_default="{}")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class JwksKey(Base):
     __tablename__ = "jwks_keys"
 

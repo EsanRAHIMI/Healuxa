@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Healuxa Identity Service API
-  version: 3.6.0
+  version: 3.7.0
   description: >
     Enterprise IAM Open Host Service. Owns the security principal, sessions, tokens, roles,
     permissions, API keys, and service clients. Upstream Conformist to all services.
@@ -366,6 +366,149 @@ paths:
         "204": { description: No Content }
         "403": { $ref: "./_shared/components.yaml#/components/responses/Forbidden" }
         "404": { $ref: "./_shared/components.yaml#/components/responses/NotFound" }
+  /iam/stats:
+    get:
+      operationId: iamStats
+      summary: Platform account statistics for the admin dashboard (users:read)
+      tags: [iam]
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PlatformStats" }
+        "401": { $ref: "./_shared/components.yaml#/components/responses/Unauthorized" }
+        "403": { $ref: "./_shared/components.yaml#/components/responses/Forbidden" }
+  /iam/users:
+    get:
+      operationId: iamListUsers
+      summary: Search accounts by e-mail, name, username, account number, phone or id (users:read)
+      tags: [iam]
+      parameters:
+        - { name: q, in: query, schema: { type: string, maxLength: 120 } }
+        - { name: status, in: query, schema: { type: string, enum: [active, suspended] } }
+        - { name: account_type, in: query, schema: { type: string, enum: [user, doctor, clinic, lab, hospital] } }
+        - { name: role, in: query, schema: { type: string, maxLength: 64 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 25 } }
+        - { name: cursor, in: query, schema: { type: string, maxLength: 26 } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, page]
+                properties:
+                  data: { type: array, items: { $ref: "#/components/schemas/AdminUser" } }
+                  page: { $ref: "#/components/schemas/AdminPage" }
+        "403": { $ref: "./_shared/components.yaml#/components/responses/Forbidden" }
+  /iam/users/{userId}:
+    parameters:
+      - { name: userId, in: path, required: true, schema: { type: string, pattern: "^[0-9A-Za-z]{26}$" } }
+    get:
+      operationId: iamGetUser
+      summary: One account with roles, sessions, sign-in activity and admin history (users:read)
+      tags: [iam]
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AdminUserDetail" }
+        "403": { $ref: "./_shared/components.yaml#/components/responses/Forbidden" }
+        "404": { $ref: "./_shared/components.yaml#/components/responses/NotFound" }
+  /iam/users/{userId}/status:
+    parameters:
+      - { name: userId, in: path, required: true, schema: { type: string, pattern: "^[0-9A-Za-z]{26}$" } }
+    post:
+      operationId: iamSetUserStatus
+      summary: Suspend (signs out everywhere, blocks sign-in) or reactivate an account (users:manage)
+      tags: [iam]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [status]
+              properties:
+                status: { type: string, enum: [active, suspended] }
+                reason: { type: string, maxLength: 300 }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AdminUserDetail" }
+        "403": { $ref: "./_shared/components.yaml#/components/responses/Forbidden" }
+        "404": { $ref: "./_shared/components.yaml#/components/responses/NotFound" }
+        "409": { $ref: "./_shared/components.yaml#/components/responses/Conflict" }
+  /iam/users/{userId}/roles:
+    parameters:
+      - { name: userId, in: path, required: true, schema: { type: string, pattern: "^[0-9A-Za-z]{26}$" } }
+    put:
+      operationId: iamSetUserRoles
+      summary: Replace an account's roles; user is always kept, superadmin comes only from SUPERADMIN_EMAILS (iam:write)
+      tags: [iam]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [roles]
+              properties:
+                roles: { type: array, maxItems: 20, items: { type: string, minLength: 1, maxLength: 64 } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AdminUserDetail" }
+        "403": { $ref: "./_shared/components.yaml#/components/responses/Forbidden" }
+        "404": { $ref: "./_shared/components.yaml#/components/responses/NotFound" }
+        "409": { $ref: "./_shared/components.yaml#/components/responses/Conflict" }
+        "422": { $ref: "./_shared/components.yaml#/components/responses/Unprocessable" }
+  /iam/users/{userId}/revoke-sessions:
+    parameters:
+      - { name: userId, in: path, required: true, schema: { type: string, pattern: "^[0-9A-Za-z]{26}$" } }
+    post:
+      operationId: iamRevokeUserSessions
+      summary: Sign an account out of every device (sessions:revoke)
+      tags: [iam]
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AdminUserDetail" }
+        "403": { $ref: "./_shared/components.yaml#/components/responses/Forbidden" }
+        "404": { $ref: "./_shared/components.yaml#/components/responses/NotFound" }
+  /iam/audit:
+    get:
+      operationId: iamAuditLog
+      summary: What staff changed in the admin console, newest first (audit:read)
+      tags: [iam]
+      parameters:
+        - { name: target_user_id, in: query, schema: { type: string, maxLength: 26 } }
+        - { name: action, in: query, schema: { type: string, maxLength: 64 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+        - { name: cursor, in: query, schema: { type: string, maxLength: 26 } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, page]
+                properties:
+                  data: { type: array, items: { $ref: "#/components/schemas/AdminAuditEntry" } }
+                  page: { $ref: "#/components/schemas/AdminPage" }
+        "403": { $ref: "./_shared/components.yaml#/components/responses/Forbidden" }
   /iam/roles:
     get:
       operationId: listRoles
@@ -406,6 +549,72 @@ components:
     serviceAuth:
       $ref: "./_shared/components.yaml#/components/securitySchemes/serviceAuth"
   schemas:
+    PlatformStats:
+      type: object
+      required: [users_total, users_active, users_suspended, new_today, new_7d, new_30d, public_profiles, active_users_30d, failed_logins_24h, by_account_type, top_countries, signups_daily]
+      properties:
+        users_total: { type: integer }
+        users_active: { type: integer }
+        users_suspended: { type: integer }
+        new_today: { type: integer }
+        new_7d: { type: integer }
+        new_30d: { type: integer }
+        public_profiles: { type: integer }
+        active_users_30d: { type: integer }
+        failed_logins_24h: { type: integer }
+        by_account_type: { type: object, additionalProperties: { type: integer } }
+        top_countries:
+          type: array
+          items: { type: object, required: [country, count], properties: { country: { type: string }, count: { type: integer } } }
+        signups_daily:
+          type: array
+          items: { type: object, required: [date, count], properties: { date: { type: string, format: date }, count: { type: integer } } }
+    AdminPage:
+      type: object
+      required: [next_cursor, limit, has_more]
+      properties:
+        next_cursor: { type: [string, "null"] }
+        limit: { type: integer }
+        has_more: { type: boolean }
+    AdminUser:
+      type: object
+      required: [id, account_number, email, full_name, username, phone, country, account_type, status, roles, created_at]
+      properties:
+        id: { type: string }
+        account_number: { type: [string, "null"] }
+        email: { type: [string, "null"] }
+        full_name: { type: [string, "null"] }
+        username: { type: [string, "null"] }
+        phone: { type: [string, "null"] }
+        country: { type: [string, "null"] }
+        account_type: { type: string }
+        status: { type: string, enum: [active, suspended, deleted] }
+        roles: { type: array, items: { type: string } }
+        created_at: { type: string, format: date-time }
+    AdminUserDetail:
+      allOf:
+        - $ref: "#/components/schemas/AdminUser"
+        - type: object
+          required: [locale, city, profile_visibility, active_sessions, last_login_at, failed_logins_30d, locked_until, admin_history]
+          properties:
+            locale: { type: [string, "null"] }
+            city: { type: [string, "null"] }
+            profile_visibility: { type: string, enum: [public, private] }
+            active_sessions: { type: integer }
+            last_login_at: { type: [string, "null"], format: date-time }
+            failed_logins_30d: { type: integer }
+            locked_until: { type: [string, "null"], format: date-time }
+            admin_history: { type: array, items: { $ref: "#/components/schemas/AdminAuditEntry" } }
+    AdminAuditEntry:
+      type: object
+      required: [id, actor_user_id, action, target_user_id, detail, created_at]
+      properties:
+        id: { type: string }
+        actor_user_id: { type: [string, "null"] }
+        action: { type: string }
+        target_user_id: { type: [string, "null"] }
+        detail: { type: object, additionalProperties: true }
+        created_at: { type: string, format: date-time }
     RegisterRequest:
       type: object
       additionalProperties: false

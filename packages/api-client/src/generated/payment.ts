@@ -58,6 +58,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/payments/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Platform payment totals for the admin dashboard (payments:manage or finance:reconcile) */
+        get: operations["getPaymentsSummary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/payments": {
         parameters: {
             query?: never;
@@ -359,6 +376,25 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        PaymentsSummary: {
+            days: number;
+            totals: {
+                currency: string;
+                payments: number;
+                captured_minor: number;
+                refunded_minor: number;
+                net_minor: number;
+            }[];
+            by_status: {
+                [key: string]: number;
+            };
+            daily_captured: {
+                /** Format: date */
+                date: string;
+                currency: string;
+                captured_minor: number;
+            }[];
+        };
         /** @enum {string} */
         SubjectType: "appointment" | "concierge_case" | "membership";
         /** @enum {string} */
@@ -779,6 +815,29 @@ export interface operations {
                 };
             };
             404: components["responses"]["NotFound"];
+        };
+    };
+    getPaymentsSummary: {
+        parameters: {
+            query?: {
+                days?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentsSummary"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
         };
     };
     listPayments: {
