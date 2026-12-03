@@ -118,6 +118,19 @@ export function OfferingCard({
           </>
         ) : null}
       </p>
+      {offering.sample_collection || offering.turnaround_hours || offering.preparation?.[locale] ? (
+        <ul className="space-y-1 text-sm" data-testid="lab-details">
+          {offering.sample_collection ? <li>🧪 {t(`lab.sample_${offering.sample_collection}`)}</li> : null}
+          {offering.turnaround_hours ? (
+            <li>⏱ {offering.turnaround_hours >= 48 && offering.turnaround_hours % 24 === 0 ? t("lab.resultInDays", { days: String(offering.turnaround_hours / 24) }) : t("lab.resultInHours", { hours: String(offering.turnaround_hours) })}</li>
+          ) : null}
+          {offering.preparation?.[locale] ? (
+            <li className="text-text-muted" dir="auto">
+              {t("lab.preparation")}: {offering.preparation[locale]}
+            </li>
+          ) : null}
+        </ul>
+      ) : null}
       <div className="mt-auto rounded-md bg-surface-raised p-3 ring-1 ring-inset ring-border">
         <FeeBreakdown offering={offering} locale={locale} />
       </div>

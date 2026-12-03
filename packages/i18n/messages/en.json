@@ -2170,5 +2170,21 @@
     "status_declined": "Declined",
     "status_withdrawn": "Withdrawn",
     "status_superseded": "Replaced"
+  },
+  "lab": {
+    "detailsTitle": "Laboratory test details",
+    "detailsHint": "For laboratory tests: how the sample is taken, how to prepare and when the result is ready. Leave empty for other services.",
+    "sampleCollection": "Sample collection",
+    "notLab": "Not a laboratory test",
+    "sample_in_center": "Sample taken at the centre",
+    "sample_home": "Sample taken at home",
+    "sample_both": "At the centre or at home",
+    "turnaround": "Time to result (hours)",
+    "turnaroundHint": "Usual time until the result is ready, e.g. 24.",
+    "errTurnaround": "Enter whole hours from 1 to 2160.",
+    "preparation": "Preparation",
+    "preparationHint": "What the patient should do before the test, in this page's language.",
+    "resultInHours": "Result in about {hours} hours",
+    "resultInDays": "Result in about {days} days"
   }
 }

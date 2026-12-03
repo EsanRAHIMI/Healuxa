@@ -2170,5 +2170,21 @@
     "status_declined": "رد شد",
     "status_withdrawn": "پس گرفته شد",
     "status_superseded": "جایگزین شد"
+  },
+  "lab": {
+    "detailsTitle": "جزئیات آزمایش",
+    "detailsHint": "برای آزمایش‌ها: نحوهٔ نمونه‌گیری، آمادگی قبل از آزمایش و زمان آماده‌شدن جواب. برای خدمات دیگر خالی بگذارید.",
+    "sampleCollection": "نمونه‌گیری",
+    "notLab": "آزمایش نیست",
+    "sample_in_center": "نمونه‌گیری در مرکز",
+    "sample_home": "نمونه‌گیری در منزل",
+    "sample_both": "در مرکز یا در منزل",
+    "turnaround": "زمان جواب (ساعت)",
+    "turnaroundHint": "زمان معمول تا آماده‌شدن جواب، مثلاً ۲۴.",
+    "errTurnaround": "عدد ساعت از ۱ تا ۲۱۶۰ وارد کنید.",
+    "preparation": "آمادگی قبل از آزمایش",
+    "preparationHint": "کاری که بیمار باید پیش از آزمایش انجام دهد، به زبان همین صفحه.",
+    "resultInHours": "جواب حدود {hours} ساعت بعد",
+    "resultInDays": "جواب حدود {days} روز بعد"
   }
 }

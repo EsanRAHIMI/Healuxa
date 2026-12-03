@@ -176,6 +176,33 @@ function offeringFields(fd: FormData, t: (k: string) => string) {
   return { errors, priceType: priceType as "fixed" | "from" | "on_request", duration: duration ?? 0, buffer, professional, facility };
 }
 
+/** Laboratory test details from the offering form; preparation is per language (this page's language). */
+function labFields(fd: FormData, locale: string, t: ReturnType<typeof getT>) {
+  const errors: Record<string, string> = {};
+  const sample = str(fd, "sample_collection");
+  const hoursRaw = str(fd, "turnaround_hours");
+  const hours = hoursRaw ? Number(hoursRaw) : null;
+  if (hours !== null && (!Number.isInteger(hours) || hours < 1 || hours > 2160)) errors.turnaround_hours = t("lab.errTurnaround");
+  let preparation: Record<string, string> = {};
+  try {
+    const prev = JSON.parse(str(fd, "preparation_json") || "{}");
+    if (prev && typeof prev === "object") preparation = { ...(prev as Record<string, string>) };
+  } catch {
+    // ignore a malformed hidden field; start fresh
+  }
+  const text = str(fd, "preparation").slice(0, 2000);
+  if (text) preparation[locale] = text;
+  else delete preparation[locale];
+  return {
+    errors,
+    body: {
+      sample_collection: (["in_center", "home", "both"].includes(sample) ? sample : null) as "in_center" | "home" | "both" | null,
+      turnaround_hours: hours,
+      preparation,
+    },
+  };
+}
+
 export async function createOfferingAction(_prev: FormState, fd: FormData): Promise<FormState> {
   return act(fd, async (locale) => {
     await actionSession();
@@ -191,6 +218,8 @@ export async function createOfferingAction(_prev: FormState, fd: FormData): Prom
     if (str(fd, "name").length < 2) f.errors.name = t("pp.errOfferingName");
     if (str(fd, "category").length < 2) f.errors.category = t("pp.errCategory");
     if (!str(fd, "branch_id") || !str(fd, "provider_id")) f.errors[practice !== "" || fd.has("practice") ? "practice" : "branch_id"] = t("pp.errBranch");
+    const lab = labFields(fd, locale, t);
+    Object.assign(f.errors, lab.errors);
     if (Object.keys(f.errors).length) return invalid(locale, f.errors);
     const description = str(fd, "description");
     const api = await userApi();
@@ -208,6 +237,9 @@ export async function createOfferingAction(_prev: FormState, fd: FormData): Prom
           price_type: f.priceType,
           ...(f.priceType !== "on_request" ? { professional_fee_minor: f.professional, facility_fee_minor: f.facility } : {}),
           currency: "AED",
+          ...(lab.body.sample_collection ? { sample_collection: lab.body.sample_collection } : {}),
+          ...(lab.body.turnaround_hours ? { turnaround_hours: lab.body.turnaround_hours } : {}),
+          ...(Object.keys(lab.body.preparation).length ? { preparation: lab.body.preparation } : {}),
         },
       }),
     );
@@ -224,6 +256,8 @@ export async function updateOfferingAction(_prev: FormState, fd: FormData): Prom
     if (str(fd, "name").length < 2) f.errors.name = t("pp.errOfferingName");
     const status = str(fd, "status");
     if (!["draft", "active", "retired"].includes(status)) f.errors.status = t("pp.errStatus");
+    const lab = labFields(fd, locale, t);
+    Object.assign(f.errors, lab.errors);
     if (Object.keys(f.errors).length) return invalid(locale, f.errors);
     const body: ServiceOfferingPatch = {
       name: str(fd, "name"),
@@ -232,6 +266,9 @@ export async function updateOfferingAction(_prev: FormState, fd: FormData): Prom
       price_type: f.priceType,
       status: status as "draft" | "active" | "retired",
       ...(f.priceType !== "on_request" ? { professional_fee_minor: f.professional, facility_fee_minor: f.facility } : {}),
+      sample_collection: lab.body.sample_collection,
+      turnaround_hours: lab.body.turnaround_hours,
+      preparation: lab.body.preparation,
     };
     const api = await userApi();
     await unwrap(api.provider.PATCH("/services/{service_id}", { params: { path: { service_id: str(fd, "service_id") } }, body }));

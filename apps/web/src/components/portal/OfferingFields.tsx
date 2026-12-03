@@ -6,7 +6,7 @@ import { fromMinorUnits } from "@/lib/forms";
 import { getT } from "@/lib/i18n";
 
 /** Offering form. Fees are entered in AED (major units) and sent as integer fils. */
-export function OfferingFields({ locale, branches, offering }: { locale: Locale; branches?: { value: string; label: string }[]; offering?: ServiceOffering }) {
+export function OfferingFields({ locale, branches, offering, lab }: { locale: Locale; branches?: { value: string; label: string }[]; offering?: ServiceOffering; lab?: boolean }) {
   const t = getT(locale);
   const req = { required: true, requiredLabel: t("common.required") };
   const opt = { optionalLabel: t("common.optional") };
@@ -54,6 +54,42 @@ export function OfferingFields({ locale, branches, offering }: { locale: Locale;
         />
       ) : null}
       <p className="text-sm text-text-muted sm:col-span-2">{t("payment.feeBreakdownExplainer")}</p>
+      <details className="sm:col-span-2 rounded-md border border-border p-4" open={lab || !!offering?.sample_collection || !!offering?.turnaround_hours}>
+        <summary className="cursor-pointer font-medium">{t("lab.detailsTitle")}</summary>
+        <p className="mt-1 text-sm text-text-muted">{t("lab.detailsHint")}</p>
+        <input type="hidden" name="preparation_json" value={JSON.stringify(offering?.preparation ?? {})} />
+        <div className="mt-4 grid gap-5 sm:grid-cols-2">
+          <SelectField
+            name="sample_collection"
+            label={t("lab.sampleCollection")}
+            defaultValue={offering?.sample_collection ?? ""}
+            placeholder={t("lab.notLab")}
+            options={(["in_center", "home", "both"] as const).map((v) => ({ value: v, label: t(`lab.sample_${v}`) }))}
+          />
+          <TextField
+            name="turnaround_hours"
+            type="number"
+            label={t("lab.turnaround")}
+            hint={t("lab.turnaroundHint")}
+            {...opt}
+            min={1}
+            max={2160}
+            defaultValue={offering?.turnaround_hours ? String(offering.turnaround_hours) : ""}
+            inputMode="numeric"
+          />
+          <TextArea
+            className="sm:col-span-2"
+            name="preparation"
+            label={t("lab.preparation")}
+            hint={t("lab.preparationHint")}
+            {...opt}
+            maxLength={2000}
+            rows={3}
+            dir="auto"
+            defaultValue={offering?.preparation?.[locale] ?? ""}
+          />
+        </div>
+      </details>
     </div>
   );
 }
