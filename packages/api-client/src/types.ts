@@ -52,6 +52,8 @@ export type AvailabilityRule = P["AvailabilityRule"];
 export type AvailabilityRuleInput = P["AvailabilityRuleInput"];
 export type AvailabilityException = P["AvailabilityException"];
 export type AvailabilityExceptionInput = P["AvailabilityExceptionInput"];
+export type CommissionAgreement = P["CommissionAgreement"];
+export type CommissionProposal = P["CommissionProposal"];
 
 export type TokenResponse = I["TokenResponse"];
 export type RegisterRequest = I["RegisterRequest"];

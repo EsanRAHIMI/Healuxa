@@ -7,9 +7,12 @@ import { changeProviderStatusAction, reviewCredentialAction } from "@/actions/ad
 import { StatusBadge, VerificationBadge } from "@/components/domain/badges";
 import { SelectField, SubmitButton, TextArea } from "@/components/forms/fields";
 import { Form } from "@/components/forms/Form";
+import { CommissionPanel } from "@/components/portal/CommissionPanel";
 import { DecisionForm } from "@/components/portal/DecisionForm";
+import { ServiceError, settle } from "@/components/domain/ServiceError";
 import { Card, DefinitionList, PageHeader, Section } from "@/components/ui/primitives";
 import { userApi } from "@/lib/api";
+import { platformCommissionBps } from "@/lib/commission";
 import { getT, resolveLocale } from "@/lib/i18n";
 
 /** Staff view of one provider: credentials (with review) and lifecycle status change with reason. */
@@ -18,6 +21,10 @@ export default async function AdminProvider({ params }: { params: Promise<{ loca
   const { id } = await params;
   const t = getT(locale);
   const api = await userApi();
+  const [commissions, commissionBps] = await Promise.all([
+    settle(() => unwrap(api.provider.GET("/commissions", { params: { query: { provider_id: id } } }))),
+    platformCommissionBps(),
+  ]);
   const provider = await unwrap(api.provider.GET("/providers/{id}", { params: { path: { id } } })).catch((e) => {
     if (e instanceof NotFoundError) notFound();
     throw e;
@@ -96,6 +103,13 @@ export default async function AdminProvider({ params }: { params: Promise<{ loca
           {provider.verification_status !== "verified" && options.includes("active") ? <p className="mt-3 text-sm text-text-muted">{t("admin.activationRule")}</p> : null}
         </Card>
       </div>
+      <Section title={t("commission.title")} description={t("commission.leadStaff")} id="commissions">
+        {commissions.ok ? (
+          <CommissionPanel agreements={commissions.value.data} locale={locale} platformBps={commissionBps} readOnly />
+        ) : (
+          <ServiceError error={commissions.error} locale={locale} />
+        )}
+      </Section>
     </>
   );
 }

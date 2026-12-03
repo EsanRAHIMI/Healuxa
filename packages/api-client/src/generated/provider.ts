@@ -322,6 +322,60 @@ export interface paths {
         patch: operations["updateFacility"];
         trace?: never;
     };
+    "/commissions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Doctor–business commission agreements of a business (admins, billing) or a doctor (owner); Healuxa staff see any */
+        get: operations["listCommissions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/commissions/proposals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Propose the business's share of what remains after Healuxa's commission; the other side must accept */
+        post: operations["proposeCommission"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/commissions/proposals/{proposal_id}/{action}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                proposal_id: string;
+                action: "accept" | "decline" | "withdraw";
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The other side accepts or declines; the proposing side may withdraw while pending */
+        post: operations["decideCommission"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/facilities/{facility_id}/submit": {
         parameters: {
             query?: never;
@@ -780,6 +834,46 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        CommissionProposalInput: {
+            facility_id: string;
+            provider_id: string;
+            /** @description Business share, in basis points, of what remains after Healuxa's commission. */
+            business_share_bps: number;
+            note?: string;
+            /** @enum {string} */
+            as_side?: "facility" | "provider";
+        };
+        CommissionProposal: {
+            id: string;
+            facility_id: string;
+            provider_id: string;
+            business_share_bps: number;
+            /** @enum {string} */
+            proposed_by_side: "facility" | "provider";
+            proposed_by: string;
+            note: string | null;
+            /** @enum {string} */
+            status: "pending" | "accepted" | "declined" | "withdrawn" | "superseded";
+            decided_by: string | null;
+            /** Format: date-time */
+            decided_at: string | null;
+            decision_note: string | null;
+            /** Format: date-time */
+            created_at: string;
+        };
+        CommissionAgreement: {
+            facility_id: string;
+            facility_name: string;
+            provider_id: string;
+            provider_name: string;
+            /** @description The accepted share; null when none is agreed yet. */
+            business_share_bps: number | null;
+            /** Format: date-time */
+            agreed_at: string | null;
+            pending: components["schemas"]["CommissionProposal"] | null;
+            history: components["schemas"]["CommissionProposal"][];
+            my_sides: ("facility" | "provider")[];
+        };
         SchedulingContext: {
             offering: {
                 id: string;
@@ -2120,6 +2214,92 @@ export interface operations {
                 };
             };
             404: components["responses"]["NotFound"];
+        };
+    };
+    listCommissions: {
+        parameters: {
+            query?: {
+                facility_id?: string;
+                provider_id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CommissionAgreement"][];
+                    };
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    proposeCommission: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CommissionProposalInput"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommissionAgreement"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    decideCommission: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                proposal_id: string;
+                action: "accept" | "decline" | "withdraw";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    note?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommissionAgreement"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
         };
     };
     submitFacility: {
