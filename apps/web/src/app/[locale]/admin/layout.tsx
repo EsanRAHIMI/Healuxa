@@ -20,16 +20,14 @@ export default async function AdminLayout({ children, params }: { children: Reac
   if (!["users:read", "providers:verify", "facilities:verify", "catalog:import", "concierge:coordinate", "payments:manage", "payments:refund", "finance:reconcile", "commission:manage"].some(can)) notFound();
   const t = getT(locale);
   const base = `/${locale}/admin`;
+  // Doctors, businesses, accounts, reviews and Healuxa's rates all live on the dashboard and on one
+  // page per doctor or business; the menu keeps only the separate work areas.
   const items = [
     { href: base, label: can("users:read") ? t("adminDash.title") : t("admin.overview"), exact: true },
-    ...(can("users:read") ? [{ href: `${base}/users`, label: t("adminUsers.title") }] : []),
     ...(can("payments:manage") || can("finance:reconcile") ? [{ href: `${base}/transactions`, label: t("adminTx.title") }] : []),
-    ...(can("commission:manage") ? [{ href: `${base}/commissions`, label: t("adminFee.title") }] : []),
-    ...(can("providers:verify") ? [{ href: `${base}/credentials`, label: t("admin.credentials") }, { href: `${base}/providers`, label: t("admin.providers") }] : []),
-    ...(can("facilities:verify") ? [{ href: `${base}/facilities`, label: t("admin.facilities") }] : []),
-    ...(can("catalog:import") ? [{ href: `${base}/import`, label: t("catalogImport.nav") }] : []),
-    ...(can("concierge:coordinate") ? [{ href: `${base}/concierge`, label: t("admin.concierge") }] : []),
     ...(can("payments:manage") || can("payments:refund") || can("finance:reconcile") ? [{ href: `${base}/payments`, label: t("admin.payments") }] : []),
+    ...(can("concierge:coordinate") ? [{ href: `${base}/concierge`, label: t("admin.concierge") }] : []),
+    ...(can("catalog:import") ? [{ href: `${base}/import`, label: t("catalogImport.nav") }] : []),
     ...(can("audit:read") ? [{ href: `${base}/audit`, label: t("adminAudit.title") }] : []),
   ];
   return (

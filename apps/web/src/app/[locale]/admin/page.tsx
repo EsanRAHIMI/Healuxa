@@ -3,19 +3,29 @@ import { formatDateTime, formatMoney, formatNumber } from "@healuxa/i18n";
 import Link from "next/link";
 
 import { DailyBars, RoleBadges, ShareList, StatTile, UserStatusBadge } from "@/components/admin/AdminWidgets";
+import { FacilityLine, ProviderLine } from "@/components/admin/Hub";
 import { StatusBadge } from "@/components/domain/badges";
 import { ServiceError, settle } from "@/components/domain/ServiceError";
-import { Card, PageHeader } from "@/components/ui/primitives";
+import { FilterBar, FilterInput, FilterSelect } from "@/components/ui/filters";
+import { ButtonLink, Card, EmptyState, PageHeader } from "@/components/ui/primitives";
 import { userApi } from "@/lib/api";
 import { hasPermission, requireSession } from "@/lib/auth/session";
+import { platformCommissionBps } from "@/lib/commission";
 import { getT, resolveLocale } from "@/lib/i18n";
+import { oneOf, qp } from "@/lib/query";
+
+const TABS = ["doctors", "businesses", "users"] as const;
+const GROUPS = ["attention", "live", "inactive", "all"] as const;
+const USER_TYPES = ["user", "doctor", "clinic", "lab", "hospital"] as const;
+const PAGE = 20;
 
 /**
  * Admin home. Super admins (users:read) get the control dashboard: accounts, sign-ups, revenue,
  * recent accounts and transactions. Every staff member sees the work queues they can act on.
  */
-export default async function AdminHome({ params }: { params: Promise<{ locale: string }> }) {
+export default async function AdminHome({ params, searchParams }: { params: Promise<{ locale: string }>; searchParams: Promise<Record<string, string | undefined>> }) {
   const locale = await resolveLocale(params);
+  const sp = await searchParams;
   const session = await requireSession(locale);
   const t = getT(locale);
   const api = await userApi();
@@ -27,26 +37,41 @@ export default async function AdminHome({ params }: { params: Promise<{ locale: 
   const count = async (p: Promise<{ data: unknown[]; page: { has_more: boolean } }>) =>
     p.then((r) => `${r.data.length}${r.page.has_more ? "+" : ""}`).catch(() => "—");
   const tiles: { href: string; label: string; value: Promise<string> }[] = [];
-  if (can("providers:verify")) {
-    tiles.push({ href: `${base}/credentials`, label: t("admin.credentialsWaiting"), value: count(unwrap(api.provider.GET("/admin/credentials", { params: { query: { status: "submitted", limit: 100 } } }))) });
-    tiles.push({ href: `${base}/providers?verification_status=verified&status=pending`, label: t("admin.awaitingActivation"), value: count(unwrap(api.provider.GET("/admin/providers", { params: { query: { status: "pending", verification_status: "verified", limit: 100 } } }))) });
-  }
-  if (can("facilities:verify")) {
-    tiles.push({ href: `${base}/facilities`, label: t("admin.facilitiesWaiting"), value: count(unwrap(api.provider.GET("/admin/facilities", { params: { query: { verification_status: "under_review", limit: 100 } } }))) });
-  }
   if (can("concierge:coordinate")) {
     tiles.push({ href: `${base}/concierge?assignee=unassigned`, label: t("admin.unassignedCases"), value: count(unwrap(api.concierge.GET("/concierge/queue", { params: { query: { assignee: "unassigned", limit: 100 } } }))) });
     tiles.push({ href: `${base}/concierge?breached=1`, label: t("admin.slaBreached"), value: count(unwrap(api.concierge.GET("/concierge/queue", { params: { query: { breached: true, limit: 100 } } }))) });
   }
 
-  const [values, stats, recentUsers, money, recentPayments, activeProviders] = await Promise.all([
+  const seesDoctors = can("providers:verify");
+  const seesBusinesses = can("facilities:verify");
+  const tabs = TABS.filter((x) => (x === "doctors" ? seesDoctors : x === "businesses" ? seesBusinesses : isSuper));
+  const tab = oneOf(qp(sp, "tab"), tabs) ?? tabs[0];
+  const group = oneOf(qp(sp, "group"), GROUPS) ?? "all";
+  const q = qp(sp, "q", 100);
+  const offset = Math.max(0, Math.min(100_000, Number(qp(sp, "offset", 6)) || 0));
+  const userType = oneOf(qp(sp, "account_type"), USER_TYPES);
+  const cursor = qp(sp, "cursor", 26);
+  const dirQuery = { q, group, limit: PAGE, offset };
+
+  const [values, stats, money, recentPayments, activeProviders, waitingDoctors, waitingBusinesses, defaultBps, dirDoctors, dirBusinesses, dirUsers] = await Promise.all([
     Promise.all(tiles.map((x) => x.value)),
     isSuper ? settle(() => unwrap(api.identity.GET("/iam/stats"))) : null,
-    isSuper ? settle(() => unwrap(api.identity.GET("/iam/users", { params: { query: { limit: 8 } } }))) : null,
     seesMoney ? settle(() => unwrap(api.payment.GET("/payments/summary", { params: { query: { days: 30 } } }))) : null,
     seesMoney ? settle(() => unwrap(api.payment.GET("/payments", { params: { query: { limit: 8 } } }))) : null,
-    can("providers:verify") ? count(unwrap(api.provider.GET("/admin/providers", { params: { query: { status: "active", limit: 100 } } }))) : null,
+    seesDoctors ? count(unwrap(api.provider.GET("/admin/providers", { params: { query: { status: "active", limit: 100 } } }))) : null,
+    seesDoctors ? settle(() => unwrap(api.provider.GET("/admin/hub/providers", { params: { query: { group: "attention", limit: 6 } } }))) : null,
+    seesBusinesses ? settle(() => unwrap(api.provider.GET("/admin/hub/facilities", { params: { query: { group: "attention", limit: 6 } } }))) : null,
+    platformCommissionBps(),
+    tab === "doctors" ? settle(() => unwrap(api.provider.GET("/admin/hub/providers", { params: { query: dirQuery } }))) : null,
+    tab === "businesses" ? settle(() => unwrap(api.provider.GET("/admin/hub/facilities", { params: { query: dirQuery } }))) : null,
+    tab === "users" ? settle(() => unwrap(api.identity.GET("/iam/users", { params: { query: { q, account_type: userType, limit: PAGE, cursor } } }))) : null,
   ]);
+  const dirHref = (extra: Record<string, string | undefined>) => {
+    const params = new URLSearchParams();
+    for (const [k, v] of Object.entries({ tab, q, group: group === "all" ? undefined : group, ...extra })) if (v) params.set(k, v);
+    return `${base}?${params}#directory`;
+  };
+  const waitingCount = (waitingDoctors?.ok ? waitingDoctors.value.data.length : 0) + (waitingBusinesses?.ok ? waitingBusinesses.value.data.length : 0);
   const n = (v: number) => formatNumber(v, locale);
   const typeLabel = (k: string) => t(`people.type_${k}`);
 
@@ -63,17 +88,174 @@ export default async function AdminHome({ params }: { params: Promise<{ locale: 
               {t("adminDash.accounts")}
             </h2>
             <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              <StatTile label={t("adminDash.usersTotal")} value={n(stats.value.users_total)} sub={t("adminDash.activeSuspended", { active: n(stats.value.users_active), suspended: n(stats.value.users_suspended) })} href={`${base}/users`} />
+              <StatTile label={t("adminDash.usersTotal")} value={n(stats.value.users_total)} sub={t("adminDash.activeSuspended", { active: n(stats.value.users_active), suspended: n(stats.value.users_suspended) })} href={`${base}?tab=users#directory`} />
               <StatTile label={t("adminDash.newSignups")} value={n(stats.value.new_7d)} sub={t("adminDash.todayMonth", { today: n(stats.value.new_today), month: n(stats.value.new_30d) })} />
               <StatTile label={t("adminDash.activeUsers")} value={n(stats.value.active_users_30d)} sub={t("adminDash.publicProfiles", { count: n(stats.value.public_profiles) })} />
               {activeProviders !== null ? (
-                <StatTile label={t("adminDash.activeProviders")} value={activeProviders} href={`${base}/providers?status=active`} />
+                <StatTile label={t("adminDash.activeProviders")} value={activeProviders} href={`${base}?tab=doctors&group=live#directory`} />
               ) : (
                 <StatTile label={t("adminDash.failedLogins")} value={n(stats.value.failed_logins_24h)} tone={stats.value.failed_logins_24h > 50 ? "warning" : undefined} />
               )}
             </ul>
           </section>
         )
+      ) : null}
+
+      {waitingDoctors || waitingBusinesses ? (
+        <section aria-labelledby="dash-waiting" className="mb-10" data-testid="admin-waiting">
+          <Card className="border-[var(--hx-button-primary-bg)]">
+            <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
+              <h2 id="dash-waiting" className="text-2xl">
+                {t("hub.waitingTitle")}
+              </h2>
+              <p className="text-sm text-text-muted">{waitingCount ? t("hub.waitingLead") : t("hub.waitingNone")}</p>
+            </div>
+            <div className="grid gap-6">
+              {waitingDoctors ? (
+                <div>
+                  <h3 className="text-lg">{t("hub.doctors")}</h3>
+                  {!waitingDoctors.ok ? (
+                    <ServiceError error={waitingDoctors.error} locale={locale} />
+                  ) : waitingDoctors.value.data.length === 0 ? (
+                    <p className="py-3 text-sm text-text-muted">{t("hub.nothingWaiting")}</p>
+                  ) : (
+                    <ul className="divide-y divide-border">
+                      {waitingDoctors.value.data.map((row) => (
+                        <ProviderLine key={row.id} row={row} locale={locale} base={base} />
+                      ))}
+                    </ul>
+                  )}
+                  {waitingDoctors.ok && waitingDoctors.value.has_more ? (
+                    <Link href={`${base}?tab=doctors&group=attention#directory`} className="text-sm">
+                      {t("adminDash.viewAll")}
+                    </Link>
+                  ) : null}
+                </div>
+              ) : null}
+              {waitingBusinesses ? (
+                <div>
+                  <h3 className="text-lg">{t("hub.businesses")}</h3>
+                  {!waitingBusinesses.ok ? (
+                    <ServiceError error={waitingBusinesses.error} locale={locale} />
+                  ) : waitingBusinesses.value.data.length === 0 ? (
+                    <p className="py-3 text-sm text-text-muted">{t("hub.nothingWaiting")}</p>
+                  ) : (
+                    <ul className="divide-y divide-border">
+                      {waitingBusinesses.value.data.map((row) => (
+                        <FacilityLine key={row.id} row={row} locale={locale} base={base} defaultBps={defaultBps} />
+                      ))}
+                    </ul>
+                  )}
+                  {waitingBusinesses.ok && waitingBusinesses.value.has_more ? (
+                    <Link href={`${base}?tab=businesses&group=attention#directory`} className="text-sm">
+                      {t("adminDash.viewAll")}
+                    </Link>
+                  ) : null}
+                </div>
+              ) : null}
+            </div>
+          </Card>
+        </section>
+      ) : null}
+
+      {tab ? (
+        <section aria-labelledby="directory-title" className="mb-10 scroll-mt-24" id="directory" data-testid="admin-directory">
+          <h2 id="directory-title" className="mb-3 text-2xl">
+            {t("hub.directoryTitle")}
+          </h2>
+          <nav className="mb-4 flex flex-wrap gap-2" aria-label={t("hub.directoryTitle")}>
+            {tabs.map((x) => (
+              <ButtonLink key={x} href={`${base}?tab=${x}#directory`} size="sm" variant={x === tab ? "primary" : "secondary"} aria-current={x === tab ? "page" : undefined}>
+                {t(`hub.tab_${x}`)}
+              </ButtonLink>
+            ))}
+          </nav>
+          <FilterBar action={`${base}#directory`} label={t("common.filter")} submitLabel={t("common.apply")} clearHref={`${base}?tab=${tab}#directory`} clearLabel={t("common.clearFilters")}>
+            <input type="hidden" name="tab" value={tab} />
+            <FilterInput name="q" label={t("hub.search")} defaultValue={q} />
+            {tab === "users" ? (
+              <FilterSelect name="account_type" label={t("adminUsers.type")} defaultValue={userType} anyLabel={t("admin.any")} options={USER_TYPES.map((s) => ({ value: s, label: t(`people.type_${s}`) }))} />
+            ) : (
+              <FilterSelect name="group" label={t("common.status")} defaultValue={group === "all" ? undefined : group} anyLabel={t("admin.any")} options={GROUPS.filter((g) => g !== "all").map((g) => ({ value: g, label: t(`hub.group_${g}`) }))} />
+            )}
+          </FilterBar>
+          <Card className="mt-4">
+            {dirDoctors ? (
+              !dirDoctors.ok ? (
+                <ServiceError error={dirDoctors.error} locale={locale} />
+              ) : dirDoctors.value.data.length === 0 ? (
+                <EmptyState title={t("hub.noneFound")} />
+              ) : (
+                <ul className="divide-y divide-border">
+                  {dirDoctors.value.data.map((row) => (
+                    <ProviderLine key={row.id} row={row} locale={locale} base={base} />
+                  ))}
+                </ul>
+              )
+            ) : null}
+            {dirBusinesses ? (
+              !dirBusinesses.ok ? (
+                <ServiceError error={dirBusinesses.error} locale={locale} />
+              ) : dirBusinesses.value.data.length === 0 ? (
+                <EmptyState title={t("hub.noneFound")} />
+              ) : (
+                <ul className="divide-y divide-border">
+                  {dirBusinesses.value.data.map((row) => (
+                    <FacilityLine key={row.id} row={row} locale={locale} base={base} defaultBps={defaultBps} />
+                  ))}
+                </ul>
+              )
+            ) : null}
+            {dirUsers ? (
+              !dirUsers.ok ? (
+                <ServiceError error={dirUsers.error} locale={locale} />
+              ) : dirUsers.value.data.length === 0 ? (
+                <EmptyState title={t("hub.noneFound")} />
+              ) : (
+                <ul className="divide-y divide-border" data-testid="admin-recent-users">
+                  {dirUsers.value.data.map((u) => (
+                    <li key={u.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
+                      <Link href={`${base}/users/${u.id}`} className="min-w-0">
+                        <span className="block truncate font-medium" dir="auto">
+                          {u.full_name || u.email || u.username}
+                        </span>
+                        <span className="block text-sm text-text-muted" dir="auto">
+                          {[t(`people.type_${u.account_type}`), u.email, u.created_at ? t("hub.joined", { date: formatDateTime(u.created_at, locale) }) : null].filter(Boolean).join(" · ")}
+                        </span>
+                      </Link>
+                      <span className="flex flex-wrap items-center gap-2">
+                        <RoleBadges roles={u.roles} labelFor={(r) => t(`adminUsers.role_${r}`)} />
+                        <UserStatusBadge status={u.status} label={t(`adminUsers.status_${u.status}`)} />
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )
+            ) : null}
+          </Card>
+          <nav className="mt-4 flex gap-3" aria-label={t("a11y.pagination")}>
+            {tab !== "users" && offset > 0 ? (
+              <ButtonLink variant="secondary" size="sm" href={dirHref({ offset: String(Math.max(0, offset - PAGE)) })}>
+                {t("common.previous")}
+              </ButtonLink>
+            ) : null}
+            {(dirDoctors?.ok && dirDoctors.value.has_more) || (dirBusinesses?.ok && dirBusinesses.value.has_more) ? (
+              <ButtonLink variant="secondary" size="sm" href={dirHref({ offset: String(offset + PAGE) })}>
+                {t("common.next")}
+              </ButtonLink>
+            ) : null}
+            {tab === "users" && cursor ? (
+              <ButtonLink variant="secondary" size="sm" href={dirHref({ account_type: userType })}>
+                {t("common.firstPage")}
+              </ButtonLink>
+            ) : null}
+            {dirUsers?.ok && dirUsers.value.page.next_cursor ? (
+              <ButtonLink variant="secondary" size="sm" href={dirHref({ account_type: userType, cursor: dirUsers.value.page.next_cursor })}>
+                {t("common.next")}
+              </ButtonLink>
+            ) : null}
+          </nav>
+        </section>
       ) : null}
 
       {money?.ok ? (
@@ -152,36 +334,8 @@ export default async function AdminHome({ params }: { params: Promise<{ locale: 
         </section>
       ) : null}
 
-      {recentUsers?.ok || recentPayments?.ok ? (
+      {recentPayments?.ok ? (
         <section className="mb-10 grid gap-4 lg:grid-cols-2">
-          {recentUsers?.ok ? (
-            <Card>
-              <div className="mb-3 flex items-baseline justify-between">
-                <h2 className="text-lg">{t("adminDash.recentUsers")}</h2>
-                <Link href={`${base}/users`} className="text-sm">
-                  {t("adminDash.viewAll")}
-                </Link>
-              </div>
-              <ul className="divide-y divide-border" data-testid="admin-recent-users">
-                {recentUsers.value.data.map((u) => (
-                  <li key={u.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
-                    <Link href={`${base}/users/${u.id}`} className="min-w-0">
-                      <span className="block truncate font-medium" dir="auto">
-                        {u.full_name || u.email || u.username}
-                      </span>
-                      <span className="block font-mono text-xs text-text-muted" dir="ltr">
-                        {u.account_number}
-                      </span>
-                    </Link>
-                    <span className="flex flex-wrap items-center gap-2">
-                      <RoleBadges roles={u.roles} labelFor={(r) => t(`adminUsers.role_${r}`)} />
-                      <UserStatusBadge status={u.status} label={t(`adminUsers.status_${u.status}`)} />
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </Card>
-          ) : null}
           {recentPayments?.ok ? (
             <Card>
               <div className="mb-3 flex items-baseline justify-between">

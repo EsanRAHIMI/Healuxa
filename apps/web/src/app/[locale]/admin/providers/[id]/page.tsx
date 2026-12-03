@@ -4,6 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { changeProviderStatusAction, reviewCredentialAction } from "@/actions/admin";
+import { ProviderQuickActions } from "@/components/admin/Hub";
 import { StatusBadge, VerificationBadge } from "@/components/domain/badges";
 import { SelectField, SubmitButton, TextArea } from "@/components/forms/fields";
 import { Form } from "@/components/forms/Form";
@@ -30,6 +31,35 @@ export default async function AdminProvider({ params }: { params: Promise<{ loca
     throw e;
   });
   const credentials = await unwrap(api.provider.GET("/providers/{id}/credentials", { params: { path: { id } } })).then((r) => r.data).catch(() => []);
+  // The same one-step decision as on the dashboard: verify the licence and make the doctor live.
+  const today = new Date().toISOString().slice(0, 10);
+  const licences = credentials.filter((c) => c.kind === "professional_license");
+  const submitted = licences.filter((c) => c.status === "submitted").length;
+  const verified = licences.some((c) => c.status === "verified" && (!c.valid_until || c.valid_until >= today));
+  const needs =
+    provider.status === "offboarded" || provider.status === "suspended" || (provider.status === "active" && verified)
+      ? null
+      : submitted
+        ? ("review_licence" as const)
+        : verified
+          ? ("activate" as const)
+          : ("add_licence" as const);
+  const quickRow = {
+    id: provider.id,
+    display_name: provider.display_name,
+    title: provider.title ?? null,
+    type: provider.type,
+    specialties: provider.specialties,
+    languages: provider.languages,
+    status: provider.status,
+    verification_status: provider.verification_status,
+    user_id: provider.user_id ?? null,
+    licences_submitted: submitted,
+    licence_verified: verified,
+    businesses: [],
+    created_at: "",
+    needs,
+  };
   const next: Record<string, string[]> = { pending: ["active", "offboarded"], active: ["suspended", "offboarded"], suspended: ["active", "offboarded"], offboarded: [] };
   const options = next[provider.status] ?? [];
   return (
@@ -46,6 +76,18 @@ export default async function AdminProvider({ params }: { params: Promise<{ loca
           </div>
         }
       />
+      <p className="mb-4 text-sm">
+        <Link href={`/${locale}/admin?tab=doctors#directory`}>← {t("hub.backToList")}</Link>
+      </p>
+      {needs ? (
+        <Card className="mb-8 border-[var(--hx-button-primary-bg)]" data-testid="doctor-decision">
+          <h2 className="text-lg">{t(`hub.need_${needs}`)}</h2>
+          <p className="mt-1 text-sm text-text-muted">{t(`hub.needHelp_${needs}`)}</p>
+          <div className="mt-3 max-w-md">
+            <ProviderQuickActions row={quickRow} locale={locale} />
+          </div>
+        </Card>
+      ) : null}
       <div className="grid gap-6 lg:grid-cols-[3fr_2fr]">
         <div className="space-y-8">
           <Card>

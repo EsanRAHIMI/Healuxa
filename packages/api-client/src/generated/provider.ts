@@ -785,6 +785,116 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/hub/providers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Doctors with a one-line summary and what blocks them from being live */
+        get: operations["listHubProviders"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/hub/facilities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Businesses with counts, commission rate and what they wait for */
+        get: operations["listHubFacilities"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/providers/{provider_id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider_id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Verify the waiting licence (or the one the reviewer checked in the registry) and make the doctor live */
+        post: operations["approveProvider"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/providers/{provider_id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider_id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reject the doctor's waiting licences; the profile stays offline */
+        post: operations["rejectProvider"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/facilities/{facility_id}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                facility_id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Approve (verify and publish), reject or ask for changes at any point before verification */
+        post: operations["decideFacility"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/facilities/{facility_id}/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                facility_id: string;
+            };
+            cookie?: never;
+        };
+        /** One business on one page — profile, branches, staff with names, doctors, commission history */
+        get: operations["getFacilityOverview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/catalog-imports/template": {
         parameters: {
             query?: never;
@@ -897,6 +1007,98 @@ export interface components {
             decision_note: string | null;
             /** Format: date-time */
             created_at: string;
+        };
+        AdminProviderRow: {
+            id: string;
+            display_name: string;
+            title: string | null;
+            type: components["schemas"]["ProviderType"];
+            specialties: string[];
+            languages: string[];
+            status: components["schemas"]["ProviderStatus"];
+            verification_status: components["schemas"]["VerificationStatus"];
+            user_id: string | null;
+            licences_submitted: number;
+            licence_verified: boolean;
+            businesses: string[];
+            /** Format: date-time */
+            created_at: string;
+            /**
+             * @description What blocks the doctor from being live.
+             * @enum {string|null}
+             */
+            needs: "review_licence" | "add_licence" | "activate" | null;
+        };
+        AdminFacilityRow: {
+            id: string;
+            name: string;
+            type: components["schemas"]["FacilityType"];
+            city: string | null;
+            status: components["schemas"]["ProviderStatus"];
+            verification_status: components["schemas"]["VerificationStatus"];
+            is_test: boolean;
+            booking_enabled: boolean;
+            branches: number;
+            staff: number;
+            doctors: number;
+            platform_fee_bps: number | null;
+            /** Format: date-time */
+            submitted_at: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** @enum {string|null} */
+            needs: "review" | "incomplete" | "changes_requested" | null;
+        };
+        ProviderApproval: {
+            note: string;
+            /** @description The licence the reviewer checked in the official registry, when none is on file. */
+            licence?: {
+                issuing_authority: string;
+                number: string;
+                /** Format: date */
+                valid_until?: string | null;
+            };
+        };
+        ProviderRejection: {
+            note: string;
+        };
+        AdminFacilityDecision: {
+            /** @enum {string} */
+            decision: "approve" | "reject" | "request_changes";
+            note: string;
+            fields?: components["schemas"]["FacilityField"][];
+        };
+        AdminFacilityOverview: {
+            facility: components["schemas"]["Facility"];
+            row: components["schemas"]["AdminFacilityRow"];
+            branches: components["schemas"]["Branch"][];
+            staff: {
+                user_id: string;
+                role: components["schemas"]["StaffRole"];
+                full_name: string | null;
+                email: string | null;
+                username: string | null;
+                /** Format: date-time */
+                created_at: string;
+            }[];
+            doctors: {
+                provider_id: string;
+                display_name: string;
+                title: string | null;
+                status: components["schemas"]["ProviderStatus"];
+                verification_status: components["schemas"]["VerificationStatus"];
+                branches: string[];
+                affiliation_status: string;
+            }[];
+            pending_invitations: number;
+            fee_history: {
+                old_bps: number | null;
+                new_bps: number | null;
+                changed_by: string;
+                note: string | null;
+                /** Format: date-time */
+                created_at: string;
+            }[];
         };
         BusinessPlatformFee: {
             facility_id: string;
@@ -3122,6 +3324,184 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             422: components["responses"]["Unprocessable"];
+        };
+    };
+    listHubProviders: {
+        parameters: {
+            query?: {
+                /** @description Name (or city for businesses) */
+                q?: string;
+                /** @description attention = waiting for a decision or unfinished; live; inactive; all */
+                group?: "attention" | "live" | "inactive" | "all";
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdminProviderRow"][];
+                        has_more: boolean;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    listHubFacilities: {
+        parameters: {
+            query?: {
+                /** @description Name (or city for businesses) */
+                q?: string;
+                /** @description attention = waiting for a decision or unfinished; live; inactive; all */
+                group?: "attention" | "live" | "inactive" | "all";
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdminFacilityRow"][];
+                        has_more: boolean;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    approveProvider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProviderApproval"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminProviderRow"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    rejectProvider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProviderRejection"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminProviderRow"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    decideFacility: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                facility_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminFacilityDecision"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminFacilityRow"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    getFacilityOverview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                facility_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminFacilityOverview"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
         };
     };
     downloadCatalogImportTemplate: {
