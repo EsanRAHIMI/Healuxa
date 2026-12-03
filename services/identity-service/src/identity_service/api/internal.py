@@ -84,3 +84,33 @@ async def get_user_profiles(
             for u in rows
         ]
     }
+
+
+class _AccountTypeBody(BaseModel):
+    model_config = {"extra": "forbid"}
+
+    user_ids: list[str] = Field(min_length=1, max_length=200)
+    account_type: Literal["doctor", "clinic", "lab", "hospital"]
+
+
+@router.post("/users/account-type", operation_id="markUserAccountType")
+async def mark_account_type(
+    body: _AccountTypeBody,
+    db: AsyncSession = Depends(get_db),
+    principal: Principal = Depends(require_service_token),
+) -> dict:
+    """Records that these accounts own a professional profile (e.g. a doctor's). Only plain ``user``
+    accounts change, so a type chosen at sign-up is never overwritten; repeating the call is harmless.
+    The account number keeps the letter it was issued with."""
+    ids = list(dict.fromkeys(i for i in body.user_ids if 0 < len(i) <= 36))
+    rows = list(
+        await db.scalars(
+            select(User).where(
+                User.id.in_(ids), User.tenant_id == principal.tenant_id, User.status != "deleted", User.account_type == "user"
+            )
+        )
+    )
+    for user in rows:
+        user.account_type = body.account_type
+    await db.commit()
+    return {"updated": [u.id for u in rows]}

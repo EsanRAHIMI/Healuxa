@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Healuxa Provider Service API
-  version: 3.14.0
+  version: 3.15.0
   description: >
     Provider & Catalog Open Host Service. Owns typed providers, their professional credentials and
     verification, facilities (clinics/hospitals) and branches, provider–facility affiliations, the
@@ -633,6 +633,45 @@ paths:
       responses:
         "204": { description: Revoked }
         "404": { $ref: "./_shared/components.yaml#/components/responses/NotFound" }
+  /provider-invitations/preview:
+    post:
+      operationId: previewProviderClaim
+      summary: What a claim link offers (the doctor profile, invited e-mail, status) before accepting
+      tags: [providers]
+      x-required-permission: providers:onboard
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/InvitationToken" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ClaimPreview" }
+        "404": { $ref: "./_shared/components.yaml#/components/responses/NotFound" }
+  /provider-invitations/accept:
+    post:
+      operationId: acceptProviderClaim
+      summary: Take over the invited doctor profile as the signed-in account
+      description: The account must sign in with the invited e-mail and must not already own a provider profile.
+      tags: [providers]
+      x-required-permission: providers:onboard
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/InvitationToken" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ClaimResult" }
+        "403": { $ref: "./_shared/components.yaml#/components/responses/Forbidden" }
+        "404": { $ref: "./_shared/components.yaml#/components/responses/NotFound" }
+        "409": { $ref: "./_shared/components.yaml#/components/responses/Conflict" }
   /facility-invitations/preview:
     post:
       operationId: previewFacilityInvitation
@@ -1130,6 +1169,22 @@ paths:
                   has_more: { type: boolean }
         "401": { $ref: "./_shared/components.yaml#/components/responses/Unauthorized" }
         "403": { $ref: "./_shared/components.yaml#/components/responses/Forbidden" }
+  /admin/hub/providers/{provider_id}:
+    parameters:
+      - { name: provider_id, in: path, required: true, schema: { type: string, pattern: "^[A-Za-z0-9-]{10,36}$" } }
+    get:
+      operationId: getAdminProviderRow
+      summary: One doctor's hub row (status, licence, businesses, owner account, pending claim invitation)
+      tags: [admin]
+      x-required-permission: providers:verify
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AdminProviderRow" }
+        "403": { $ref: "./_shared/components.yaml#/components/responses/Forbidden" }
+        "404": { $ref: "./_shared/components.yaml#/components/responses/NotFound" }
   /admin/providers/{provider_id}/approve:
     parameters:
       - { name: provider_id, in: path, required: true, schema: { type: string, pattern: "^[A-Za-z0-9-]{10,36}$" } }
@@ -1153,6 +1208,40 @@ paths:
         "404": { $ref: "./_shared/components.yaml#/components/responses/NotFound" }
         "409": { $ref: "./_shared/components.yaml#/components/responses/Conflict" }
         "422": { $ref: "./_shared/components.yaml#/components/responses/Unprocessable" }
+  /admin/providers/{provider_id}/claim-invitation:
+    parameters:
+      - { name: provider_id, in: path, required: true, schema: { type: string, pattern: "^[A-Za-z0-9-]{10,36}$" } }
+    post:
+      operationId: inviteProviderOwner
+      summary: Invite the doctor's e-mail to take over an unclaimed profile (replaces a pending invitation)
+      description: >
+        For profiles with no owning account (e.g. from a catalogue import). The e-mail carries a link to
+        /{locale}/provider/claim/{token}; the response holds the token once so the link can be copied.
+      tags: [admin]
+      x-required-permission: providers:verify
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ClaimInvitationInput" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ClaimInvitation" }
+        "403": { $ref: "./_shared/components.yaml#/components/responses/Forbidden" }
+        "404": { $ref: "./_shared/components.yaml#/components/responses/NotFound" }
+        "409": { $ref: "./_shared/components.yaml#/components/responses/Conflict" }
+    delete:
+      operationId: revokeProviderOwnerInvitation
+      summary: Withdraw the pending claim invitation, if any
+      tags: [admin]
+      x-required-permission: providers:verify
+      responses:
+        "204": { description: Withdrawn (or nothing was pending) }
+        "403": { $ref: "./_shared/components.yaml#/components/responses/Forbidden" }
+        "404": { $ref: "./_shared/components.yaml#/components/responses/NotFound" }
   /admin/providers/{provider_id}/reject:
     parameters:
       - { name: provider_id, in: path, required: true, schema: { type: string, pattern: "^[A-Za-z0-9-]{10,36}$" } }
@@ -1412,6 +1501,69 @@ components:
         businesses: { type: array, items: { type: string } }
         created_at: { type: string, format: date-time }
         needs: { type: [string, "null"], enum: [review_licence, add_licence, activate, null], description: What blocks the doctor from being live. }
+        owner:
+          description: The member account that manages this profile; null when unclaimed (e.g. imported).
+          oneOf:
+            - { $ref: "#/components/schemas/OwnerAccount" }
+            - { type: "null" }
+        claim:
+          description: A pending invitation to claim an unclaimed profile.
+          oneOf:
+            - { $ref: "#/components/schemas/PendingClaim" }
+            - { type: "null" }
+    OwnerAccount:
+      type: object
+      required: [user_id, full_name, username, email]
+      properties:
+        user_id: { type: string }
+        full_name: { type: [string, "null"] }
+        username: { type: [string, "null"] }
+        email: { type: [string, "null"] }
+    PendingClaim:
+      type: object
+      required: [id, email, created_at, expires_at]
+      properties:
+        id: { type: string }
+        email: { type: string }
+        created_at: { type: string, format: date-time }
+        expires_at: { type: string, format: date-time }
+    ClaimInvitationInput:
+      type: object
+      additionalProperties: false
+      required: [email]
+      properties:
+        email: { type: string, maxLength: 320, format: email }
+        locale: { type: string, enum: [en, ar, fa], default: en, description: Language of the invitation e-mail }
+    ClaimInvitation:
+      type: object
+      required: [id, provider_id, email, status, created_at, expires_at]
+      properties:
+        id: { type: string }
+        provider_id: { type: string }
+        email: { type: string }
+        status: { type: string, enum: [pending, accepted, revoked] }
+        created_at: { type: string, format: date-time }
+        expires_at: { type: string, format: date-time }
+        accepted_at: { type: [string, "null"], format: date-time }
+        token: { type: [string, "null"], description: "Only when created: the secret for the claim link, shown once" }
+        email_sent: { type: [boolean, "null"], description: Only when created - whether the e-mail was queued }
+    ClaimPreview:
+      type: object
+      required: [provider_id, display_name, title, type, specialties, email, status]
+      properties:
+        provider_id: { type: string }
+        display_name: { type: string }
+        title: { type: [string, "null"] }
+        type: { $ref: "#/components/schemas/ProviderType" }
+        specialties: { type: array, items: { type: string } }
+        email: { type: string }
+        status: { type: string, enum: [pending, accepted, revoked, expired] }
+    ClaimResult:
+      type: object
+      required: [provider_id, display_name]
+      properties:
+        provider_id: { type: string }
+        display_name: { type: string }
     AdminFacilityRow:
       type: object
       required: [id, name, type, city, status, verification_status, is_test, booking_enabled, branches, staff, doctors, platform_fee_bps, submitted_at, created_at, needs]

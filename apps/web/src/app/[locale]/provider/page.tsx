@@ -8,13 +8,13 @@ import { ContentLicenseField } from "@/components/forms/ContentLicenseField";
 import { Form } from "@/components/forms/Form";
 import { ProviderProfileFields } from "@/components/portal/ProviderProfileFields";
 import { PracticeDashboard } from "@/components/portal/PracticeDashboard";
-import { ButtonLink, Card, DefinitionList, PageHeader } from "@/components/ui/primitives";
+import { Alert, ButtonLink, Card, DefinitionList, PageHeader } from "@/components/ui/primitives";
 import { userApi } from "@/lib/api";
 import { requireSession } from "@/lib/auth/session";
 import { getT, resolveLocale } from "@/lib/i18n";
 import { getMyProvider } from "@/lib/portal";
 
-export default async function ProviderHome({ params }: { params: Promise<{ locale: string }> }) {
+export default async function ProviderHome({ params, searchParams }: { params: Promise<{ locale: string }>; searchParams: Promise<{ claimed?: string }> }) {
   const locale = await resolveLocale(params);
   await requireSession(locale);
   const t = getT(locale);
@@ -74,6 +74,7 @@ export default async function ProviderHome({ params }: { params: Promise<{ local
           ) : undefined
         }
       />
+      {(await searchParams).claimed === "1" ? <Alert tone="success" className="mb-6" title={t("owner.claimed")} /> : null}
       {provider.status === "active" && provider.verification_status === "verified" ? null : (
         <p className="mb-6 text-text-muted" role="status">
           <strong className="font-semibold text-text">{t("pp.notLiveTitle")}</strong> {t("pp.notLiveBody")}

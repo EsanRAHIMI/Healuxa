@@ -5,11 +5,12 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header, Query, Response
 from healuxa_py_common.middleware.auth import Principal
+from pydantic import Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from provider_service.api.deps import get_db, optional_principal, require_permission
 from provider_service.config import settings
-from provider_service.domain import schemas
+from provider_service.domain import provider_accounts, schemas
 from provider_service.domain.access import unprocessable
 from provider_service.domain.affiliations import affiliation_service
 from provider_service.domain.availability import availability_service
@@ -186,3 +187,24 @@ async def create_availability_exception(
     db: Db, principal: Onboarder, provider_id: str, body: schemas.AvailabilityExceptionInput
 ) -> schemas.AvailabilityException:
     return await availability_service.create_exception(db, principal, provider_id, body)
+
+
+# ---------------------------------------------------------------- claiming a profile (v3.15)
+
+
+claims_router = APIRouter(tags=["providers"])
+
+
+class ClaimToken(schemas.StrictModel):
+    token: str = Field(min_length=20, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
+
+
+@claims_router.post("/v1/provider-invitations/preview")
+async def preview_provider_claim(db: Db, principal: Onboarder, body: ClaimToken) -> provider_accounts.ClaimPreview:
+    return await provider_accounts.preview(db, principal, body.token)
+
+
+@claims_router.post("/v1/provider-invitations/accept")
+async def accept_provider_claim(db: Db, principal: Onboarder, body: ClaimToken) -> provider_accounts.ClaimResult:
+    """Take over the invited profile as the signed-in account (it must be the invited e-mail's)."""
+    return await provider_accounts.accept(db, principal, body.token)

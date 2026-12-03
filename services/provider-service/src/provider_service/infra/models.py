@@ -198,6 +198,30 @@ class FacilityStaff(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+class ProviderInvitation(Base):
+    """An e-mail invited by platform staff to take over (claim) an unclaimed doctor profile, e.g. one
+    loaded by a catalogue import. Accepted once, through a link carrying the token; at most one is
+    pending per profile."""
+
+    __tablename__ = "provider_invitations"
+    __table_args__ = (
+        CheckConstraint("status IN ('pending', 'accepted', 'revoked')", name="ck_provider_invitations_status"),
+        Index("uq_provider_invitations_pending", "provider_id", unique=True, postgresql_where=text("status = 'pending'")),
+    )
+
+    id: Mapped[str] = mapped_column(String(26), primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    provider_id: Mapped[str] = mapped_column(String(26), ForeignKey("providers.id", ondelete="CASCADE"), nullable=False, index=True)
+    email: Mapped[str] = mapped_column(String(320), nullable=False)
+    token_hash: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, server_default="pending")
+    invited_by: Mapped[str] = mapped_column(String(36), nullable=False)
+    accepted_by: Mapped[str | None] = mapped_column(String(36))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
 class FacilityInvitation(Base):
     """An e-mail invited to a facility role; accepted once, through a link carrying the token."""
 

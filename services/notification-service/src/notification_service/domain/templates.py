@@ -112,7 +112,7 @@ class Template:
 
 
 DEFAULT_CHANNELS = ("in_app", "push", "email")
-SECRET_KINDS = frozenset({"reset_link", "invite_link"})
+SECRET_KINDS = frozenset({"reset_link", "invite_link", "claim_link"})
 REDACTED = "[link hidden]"
 _TOKEN = re.compile(r"^[A-Za-z0-9_-]{20,128}$")
 
@@ -435,6 +435,41 @@ _TEMPLATES = [
             ),
         },
     ),
+    # Requested by provider-service when platform staff invite a doctor to take over their profile
+    # (e.g. one loaded by a catalogue import). The person may have no account yet. Email only.
+    Template(
+        key="provider.claim",
+        category="account",
+        channels=("email",),
+        params={"name": "text", "link": "claim_link"},
+        essential=True,
+        secret_ttl_seconds=14 * 24 * 3600,
+        texts={
+            "en": (
+                "Manage your Healuxa profile: {name}",
+                "Hi,\n\nHealuxa lists a professional profile for {name}. You're invited to take it over so you can "
+                "keep it up to date and manage your work on Healuxa.\n\n"
+                "Open this link and sign in, or create an account, with this e-mail address:\n\n{link}\n\n"
+                "The link works once and expires in 14 days. If this isn't you, you can ignore this email.\n\n"
+                "The Healuxa team",
+            ),
+            "ar": (
+                "أدِر ملفك على Healuxa: {name}",
+                "مرحبًا،\n\nيعرض Healuxa ملفًا مهنيًا باسم {name}. ندعوك لتولّي إدارته حتى تحدّثه وتدير عملك على Healuxa.\n\n"
+                "افتح هذا الرابط وسجّل الدخول أو أنشئ حسابًا بهذا البريد الإلكتروني:\n\n{link}\n\n"
+                "يعمل الرابط مرة واحدة وتنتهي صلاحيته خلال 14 يومًا. إذا لم يكن هذا أنت، يمكنك تجاهل هذه الرسالة.\n\n"
+                "فريق Healuxa",
+            ),
+            "fa": (
+                "مدیریت پروفایل شما در Healuxa: {name}",
+                "سلام،\n\nدر Healuxa یک پروفایل حرفه‌ای به نام {name} ثبت شده است. از شما دعوت می‌کنیم مدیریت آن را بر عهده بگیرید "
+                "تا آن را به‌روز نگه دارید و کارهایتان را در Healuxa مدیریت کنید.\n\n"
+                "این پیوند را باز کنید و با همین ایمیل وارد شوید یا حساب بسازید:\n\n{link}\n\n"
+                "این پیوند یک بار کار می‌کند و تا ۱۴ روز معتبر است. اگر این شما نیستید، این ایمیل را نادیده بگیرید.\n\n"
+                "تیم Healuxa",
+            ),
+        },
+    ),
     # Requested by identity-service (POST /v1/auth/password-reset). Email only: never the inbox or push.
     Template(
         key="account.password_reset",
@@ -521,6 +556,14 @@ def _format_param(kind: str, value: object, locale: str, *, reveal: bool = False
         from notification_service.config import settings
 
         return f"{settings.site_url.rstrip('/')}/{locale}/facility/invite/{value}"
+    if kind == "claim_link":
+        if not isinstance(value, str) or not _TOKEN.match(value):
+            raise TemplateError("invitation token expected")
+        if not reveal:
+            return REDACTED
+        from notification_service.config import settings
+
+        return f"{settings.site_url.rstrip('/')}/{locale}/provider/claim/{value}"
     if kind == "reset_link":
         if not isinstance(value, str) or not _TOKEN.match(value):
             raise TemplateError("reset token expected")

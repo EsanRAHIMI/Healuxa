@@ -1,4 +1,4 @@
-"""Outbound calls to identity-service (staff names) and notification-service (invitation e-mails).
+"""Outbound calls to identity-service (staff names, account type) and notification-service (invitation e-mails).
 
 Both are best effort: a staff list still works without names, and an invitation is still created
 (with its copyable link) if the e-mail cannot be queued. Never logs addresses, names or tokens.
@@ -89,6 +89,46 @@ class HttpServices:
             return response.status_code == 202
         except (httpx.HTTPError, ValueError, KeyError) as exc:
             logger.warning("invitation e-mail not queued: %s", type(exc).__name__)
+            return False
+
+    async def send_claim_invitation(self, *, tenant_id: str, email: str, provider_name: str, token: str, invitation_id: str, locale: str) -> bool:
+        """E-mail inviting someone to take over a doctor profile; returns whether it was queued."""
+        if not settings.outbound_enabled:
+            return False
+        try:
+            async with httpx.AsyncClient(timeout=5.0, transport=self._transport) as client:
+                bearer = await self._tokens.get(client)
+                response = await client.post(
+                    f"{settings.notification_service_url.rstrip('/')}/v1/notifications/send",
+                    json={
+                        "email": email,
+                        "tenant_id": tenant_id,
+                        "template": "provider.claim",
+                        "locale": locale if locale in ("en", "ar", "fa") else "en",
+                        "data": {"name": provider_name[:120].replace("\n", " "), "link": token},
+                    },
+                    headers={"Authorization": f"Bearer {bearer}", "Idempotency-Key": f"provider-claim-{invitation_id}"},
+                )
+            return response.status_code == 202
+        except (httpx.HTTPError, ValueError, KeyError) as exc:
+            logger.warning("claim e-mail not queued: %s", type(exc).__name__)
+            return False
+
+    async def mark_account_type(self, *, tenant_id: str, user_ids: list[str], account_type: str) -> bool:
+        """Tell identity-service these accounts own a professional profile (best effort, idempotent)."""
+        if not settings.outbound_enabled or not user_ids:
+            return False
+        try:
+            async with httpx.AsyncClient(timeout=5.0, transport=self._transport) as client:
+                bearer = await self._tokens.get(client)
+                response = await client.post(
+                    f"{settings.identity_service_url.rstrip('/')}/v1/internal/users/account-type",
+                    json={"user_ids": user_ids[:200], "account_type": account_type},
+                    headers={"Authorization": f"Bearer {bearer}"},
+                )
+            return response.status_code == 200
+        except (httpx.HTTPError, ValueError, KeyError) as exc:
+            logger.warning("account type not updated: %s", type(exc).__name__)
             return False
 
     async def notify_users(self, *, tenant_id: str, user_ids: list[str], template: str, data: dict, key: str) -> int:

@@ -8,13 +8,13 @@ from __future__ import annotations
 
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Path, Query
+from fastapi import APIRouter, Depends, Path, Query, Response
 from healuxa_py_common.middleware.auth import Principal
 from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from provider_service.api.deps import get_db, require_permission
-from provider_service.domain import admin_hub, schemas
+from provider_service.domain import admin_hub, provider_accounts, schemas
 from provider_service.domain.facilities import facility_schema
 from provider_service.domain.pagination import decode_cursor, encode_cursor
 from provider_service.domain.providers import credential_schema, to_schema
@@ -123,6 +123,12 @@ async def hub_providers(
     return {"data": [r.model_dump() for r in rows], "has_more": has_more}
 
 
+@router.get("/hub/providers/{provider_id}")
+async def hub_provider(db: Db, principal: ProviderVerifier, provider_id: HubId) -> admin_hub.ProviderRow:
+    """One doctor's row: status, licence, businesses, owner account and pending claim invitation."""
+    return await admin_hub.provider_row(db, principal, provider_id)
+
+
 @router.get("/hub/facilities")
 async def hub_facilities(
     db: Db, principal: FacilityVerifier, q: Annotated[str | None, Query(max_length=100)] = None, group: Group = "all", limit: Limit = 25, offset: Offset = 0
@@ -153,3 +159,20 @@ async def decide_facility(db: Db, principal: FacilityVerifier, facility_id: HubI
 async def facility_overview(db: Db, principal: FacilityVerifier, facility_id: HubId) -> admin_hub.FacilityOverview:
     """One business on one page: profile, branches, staff with names, doctors, commission history."""
     return await admin_hub.facility_overview(db, principal, facility_id)
+
+
+# ---------------------------------------------------------------- doctor accounts (v3.15)
+
+
+@router.post("/providers/{provider_id}/claim-invitation", status_code=201)
+async def invite_provider_owner(
+    db: Db, principal: ProviderVerifier, provider_id: HubId, body: provider_accounts.ClaimInvitationInput
+) -> provider_accounts.ClaimInvitation:
+    """Invite the doctor's e-mail to take over an unclaimed profile (replaces a pending invitation)."""
+    return await provider_accounts.invite(db, principal, provider_id, body)
+
+
+@router.delete("/providers/{provider_id}/claim-invitation", status_code=204)
+async def revoke_provider_owner_invitation(db: Db, principal: ProviderVerifier, provider_id: HubId) -> Response:
+    await provider_accounts.revoke(db, principal, provider_id)
+    return Response(status_code=204)

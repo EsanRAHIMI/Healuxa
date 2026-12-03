@@ -2294,5 +2294,32 @@
     "noBookings": "No bookings yet",
     "patient": "Patient",
     "openPatient": "open account"
+  },
+  "owner": {
+    "title": "Account that manages this profile",
+    "unclaimed": "No account",
+    "noAccount": "Not linked to an account yet",
+    "hasAccount": "Linked account",
+    "invitedShort": "Invitation sent to {email}",
+    "noName": "(no name yet)",
+    "manageAccount": "Open the account",
+    "unclaimedHelp": "This profile has no account, so nobody can sign in to manage it. Send the doctor an invitation: they open the link, sign in or register with that e-mail (and choose a username), and the profile becomes theirs.",
+    "expires": "Valid until {date}",
+    "revoke": "Withdraw invitation",
+    "invite": "Send invitation",
+    "reinvite": "Send a new invitation",
+    "email": "Doctor's e-mail",
+    "emailHint": "They must sign in or register with this exact address.",
+    "inviteEmailed": "Invitation e-mailed to {email}. You can also share this link:",
+    "inviteCreated": "Invitation created for {email}, but the e-mail could not be sent. Share this link with them:",
+    "alreadyOwned": "This profile already belongs to an account.",
+    "inviteRevoked": "Invitation withdrawn.",
+    "claimConflict": "This profile can't be taken over: the invitation was used, or your account already has a professional profile.",
+    "claimWrongEmail": "Sign in with the e-mail address this invitation was sent to.",
+    "claimTitle": "Manage the profile of {name}",
+    "claimBody": "Healuxa invited you to take over this professional profile. Once accepted, it's linked to your account and you manage it from your provider portal: profile, licences, services, availability and bookings.",
+    "claimAccept": "Accept and manage this profile",
+    "claimOtherAccount": "You're signed in with a different account. Sign out, then sign in or register with {email} to accept.",
+    "claimed": "The profile is now linked to your account."
   }
 }
