@@ -17,7 +17,7 @@ async def _agreed(client: AsyncClient, setup: dict) -> dict:
     return await ok(await client.get("/v1/internal/commissions/agreed", params=params, headers=service()))
 
 
-async def test_business_proposes_doctor_accepts_and_history_is_shared(client: AsyncClient) -> None:
+async def test_business_proposes_doctor_accepts_and_history_is_shared(client: AsyncClient, services) -> None:
     s = await practice(client)
     pair = {"facility_id": s["facility"]["id"], "provider_id": s["provider"]["id"]}
     assert (await _agreed(client, s))["business_share_bps"] is None
@@ -26,12 +26,16 @@ async def test_business_proposes_doctor_accepts_and_history_is_shared(client: As
     assert proposed["pending"]["business_share_bps"] == 3000 and proposed["pending"]["proposed_by_side"] == "facility"
     assert proposed["business_share_bps"] is None and proposed["my_sides"] == ["facility"]
     pid = proposed["pending"]["id"]
+    [note] = services.notified
+    assert note["template"] == "commission.proposed" and note["user_ids"] == [s["owner"]] and note["data"]["share"] == "30%"
 
     # The proposing side cannot accept its own proposal; the doctor can.
     assert (await client.post(f"/v1/commissions/proposals/{pid}/accept", json={}, headers=user(s["admin"]))).status_code == 403
     accepted = await ok(await client.post(f"/v1/commissions/proposals/{pid}/accept", json={"note": "ok"}, headers=user(s["owner"])))
     assert accepted["business_share_bps"] == 3000 and accepted["pending"] is None and accepted["agreed_at"]
     assert (await _agreed(client, s))["business_share_bps"] == 3000
+    answer = services.notified[-1]
+    assert answer["template"] == "commission.answered" and answer["user_ids"] == [s["admin"]] and answer["data"]["outcome"] == "accepted"
 
     # Both sides and Healuxa staff see the same history.
     for headers in (user(s["admin"]), staff()):

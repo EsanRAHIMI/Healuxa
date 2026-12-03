@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Healuxa Identity Service API
-  version: 3.7.0
+  version: 3.8.0
   description: >
     Enterprise IAM Open Host Service. Owns the security principal, sessions, tokens, roles,
     permissions, API keys, and service clients. Upstream Conformist to all services.
@@ -260,6 +260,42 @@ paths:
       responses:
         "204": { description: Password changed }
         "422": { $ref: "./_shared/components.yaml#/components/responses/Unprocessable" }
+  /internal/users/profiles:
+    post:
+      operationId: getUserProfiles
+      summary: Names and sign-in e-mails of several accounts (service token only), e.g. for a business's staff list
+      tags: [internal]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [user_ids]
+              properties:
+                user_ids: { type: array, minItems: 1, maxItems: 200, items: { type: string, maxLength: 36 } }
+      responses:
+        "200":
+          description: OK (unknown or deleted ids are left out)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      required: [user_id, full_name, username, email]
+                      properties:
+                        user_id: { type: string }
+                        full_name: { type: [string, "null"] }
+                        username: { type: [string, "null"] }
+                        email: { type: [string, "null"] }
+        "401": { $ref: "./_shared/components.yaml#/components/responses/Unauthorized" }
+        "403": { $ref: "./_shared/components.yaml#/components/responses/Forbidden" }
   /internal/users/{userId}/contact:
     get:
       operationId: getUserContact

@@ -190,8 +190,11 @@ export interface components {
         Locale: "en" | "ar" | "fa";
         /** @enum {string} */
         EntityType: "provider" | "facility" | "concierge_case" | "appointment" | "user";
+        /** @description Give exactly one recipient, user_id or email. */
         SendRequest: {
-            user_id: components["schemas"]["Id"];
+            user_id?: components["schemas"]["Id"];
+            /** @description Recipient without an account (e.g. a facility invitation). E-mail channel only; the address is kept only until the delivery is sent and never appears in the inbox, logs or events. */
+            email?: string;
             /** @description Defaults to the caller's tenant. */
             tenant_id?: string | null;
             /**

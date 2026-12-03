@@ -67,6 +67,7 @@ class DeliveryWorker:
         await self._attempt(db, delivery, at)
         if delivery.status != "pending":
             delivery.secret_params = None  # a reset link lives only as long as its delivery is open
+            delivery.address = None  # so does an address given for a recipient without an account
 
     async def _attempt(self, db: AsyncSession, delivery: Delivery, at: datetime) -> None:
         delivery.updated_at = at
@@ -127,6 +128,7 @@ class DeliveryWorker:
             idempotency_key=f"{delivery.source_key}:{delivery.user_id}:{delivery.channel}",
             device_tokens=tokens,
             devices=devices,
+            address=delivery.address,
         )
         delivery.deferred_reason = None
         try:

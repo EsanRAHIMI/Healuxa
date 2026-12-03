@@ -8,6 +8,7 @@ from typing import Literal
 from fastapi import APIRouter, Depends, Query
 from healuxa_py_common.errors import ApiError
 from healuxa_py_common.middleware.auth import Principal
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -48,3 +49,38 @@ async def get_user_contact(
     if address is None:
         raise ApiError(status=404, code="not_found", title="Not found", detail="No contact for this channel")
     return ContactResponse(channel=channel, address=address)
+
+
+class _ProfilesQuery(BaseModel):
+    model_config = {"extra": "forbid"}
+
+    user_ids: list[str] = Field(min_length=1, max_length=200)
+
+
+class MemberProfile(BaseModel):
+    user_id: str
+    full_name: str | None
+    username: str | None
+    email: str | None
+
+
+@router.post("/users/profiles", operation_id="getUserProfiles")
+async def get_user_profiles(
+    body: _ProfilesQuery,
+    db: AsyncSession = Depends(get_db),
+    principal: Principal = Depends(require_service_token),
+) -> dict:
+    """Names and sign-in e-mails of several accounts, e.g. for a business's staff list. Unknown,
+    deleted or other-tenant ids are simply left out."""
+    ids = list(dict.fromkeys(i for i in body.user_ids if 0 < len(i) <= 36))
+    rows = await db.scalars(
+        select(User).where(User.id.in_(ids), User.tenant_id == principal.tenant_id, User.status != "deleted")
+    )
+    return {
+        "data": [
+            MemberProfile(
+                user_id=u.id, full_name=u.full_name, username=u.username, email=u.identifier if is_email(u.identifier) else None
+            ).model_dump()
+            for u in rows
+        ]
+    }

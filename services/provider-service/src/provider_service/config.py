@@ -18,6 +18,12 @@ class Settings(ServiceSettings):
     content_license_version: str = "2026-11-01"
     # Public directory lookups run in this tenant when the caller is anonymous.
     public_tenant: str = "healuxa-dubai"
+    # Outbound service calls (service token from identity-service): staff names and invitation e-mails.
+    identity_service_url: str = "http://localhost:8001"
+    identity_service_token_url: str = "http://localhost:8001/v1/auth/service-token"
+    notification_service_url: str = "http://localhost:8022"
+    #: test runs and local stacks without the other services can turn outbound calls off
+    outbound_enabled: bool = True
 
 
 settings = Settings()

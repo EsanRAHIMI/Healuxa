@@ -109,7 +109,7 @@ Leave `JWT_PRIVATE_KEY_PEM` **absent**, not empty, so identity uses its database
   | identity-service | `0018_admin_console` |
   | provider-service | `0006_lab_test_fields` |
   | transformation-engine | `0007_care_orchestration` |
-  | notification-service | `0002_delivery_secret_params` |
+  | notification-service | `0003_delivery_address` |
   | ai-orchestrator | `0001_ai_sessions` (new `ai` database) |
   | appointment-service, concierge-service, payment-service, subscription-service | `0001` |
 

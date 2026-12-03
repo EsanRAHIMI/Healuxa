@@ -89,7 +89,7 @@ class SmtpEmailDriver:
         self._contacts = contacts
 
     async def send(self, message: OutboundMessage) -> DeliveryResult:
-        address = await self._contacts.address(message.tenant_id, message.user_id, "email")
+        address = message.address or await self._contacts.address(message.tenant_id, message.user_id, "email")
         if not address:
             raise PermanentDeliveryError("no email address for recipient")
         email = EmailMessage()

@@ -4,7 +4,7 @@ import re
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 Channel = Literal["in_app", "email", "sms", "whatsapp", "push"]
 Category = Literal["concierge", "appointments", "provider_account", "account", "marketing"]
@@ -50,7 +50,9 @@ class MarkedCount(Strict):
 
 
 class SendRequest(Strict):
-    user_id: str = Field(min_length=16, max_length=36)
+    #: the recipient's account; or ``email`` for someone without an account (e-mail channel only)
+    user_id: str | None = Field(default=None, min_length=16, max_length=36)
+    email: str | None = Field(default=None, max_length=320, pattern=r"^[^@\s]{1,64}@[^@\s]{1,255}\.[^@\s]{2,}$")
     tenant_id: str | None = Field(default=None, max_length=64)
     channel: Literal["push", "web_push", "email", "sms", "in_app", "whatsapp"] | None = None
     channels: list[Channel] | None = None
@@ -69,7 +71,15 @@ class SendRequest(Strict):
                 raise ValueError(f"data.{key} must be a short string or integer")
         return value
 
+    @model_validator(mode="after")
+    def _one_recipient(self) -> "SendRequest":
+        if bool(self.user_id) == bool(self.email):
+            raise ValueError("give exactly one of user_id or email")
+        return self
+
     def requested_channels(self) -> tuple[str, ...] | None:
+        if self.email:
+            return ("email",)
         chosen = list(self.channels or [])
         if self.channel:
             chosen.append("push" if self.channel == "web_push" else self.channel)

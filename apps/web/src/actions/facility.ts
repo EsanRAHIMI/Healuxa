@@ -109,11 +109,11 @@ export async function inviteStaffAction(_prev: FormState, fd: FormData): Promise
     if (Object.keys(errors).length) return invalid(locale, errors);
     const api = await userApi();
     const inv = await unwrap(
-      api.provider.POST("/facilities/{facility_id}/invitations", { params: { path: { facility_id: str(fd, "facility_id") } }, body: { email, role } }),
+      api.provider.POST("/facilities/{facility_id}/invitations", { params: { path: { facility_id: str(fd, "facility_id") } }, body: { email, role, locale: locale === "ar" || locale === "fa" ? locale : "en" } }),
     );
     refresh();
     const link = `${env.siteUrl}/${locale}/facility/invite/${inv.token ?? ""}`;
-    return { ok: true, message: t("biz.inviteCreated", { email }), detail: link, at: Date.now() };
+    return { ok: true, message: t(inv.email_sent ? "biz.inviteEmailed" : "biz.inviteCreated", { email }), detail: link, at: Date.now() };
   }, (locale) => ({ conflict: getT(locale)("biz.inviteExists") }));
 }
 

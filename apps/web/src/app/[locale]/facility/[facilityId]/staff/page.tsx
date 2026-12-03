@@ -34,7 +34,12 @@ export default async function StaffPage({ params }: { params: Promise<{ locale: 
               <Card as="li" key={s.user_id} className="flex flex-wrap items-center justify-between gap-3 py-3 md:py-3">
                 <div>
                   <p className="flex flex-wrap items-center gap-2 font-medium">
-                    <span className="hx-ltr-nums break-all">{s.user_id}</span>
+                    <span dir="auto">{s.full_name || s.username || t("biz.unnamedMember")}</span>
+                    {s.email ? (
+                      <span className="text-sm font-normal text-text-muted" dir="ltr">
+                        {s.email}
+                      </span>
+                    ) : null}
                     {s.user_id === session?.userId ? <Badge tone="primary">{t("fp.you")}</Badge> : null}
                   </p>
                   <p className="text-sm text-text-muted">

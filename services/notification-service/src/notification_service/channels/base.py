@@ -46,6 +46,8 @@ class OutboundMessage:
     device_tokens: tuple[str, ...] = field(default_factory=tuple)
     #: the same devices with their platform (push only), so a driver can pick APNs or FCM
     devices: tuple[PushDevice, ...] = field(default_factory=tuple)
+    #: explicit address (recipient without an account); otherwise looked up from identity-service
+    address: str | None = None
 
 
 @dataclass(frozen=True)

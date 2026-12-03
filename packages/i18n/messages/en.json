@@ -2131,6 +2131,8 @@
     "changesRequested": "Sent back with the fields to correct.",
     "missingLabel": "Still needed",
     "fieldRequired": "Required to send for review.",
+    "inviteEmailed": "Invitation e-mailed to {email}. You can also share this link:",
+    "unnamedMember": "Member",
     "descriptionLabel": "About this business",
     "descriptionHint": "Write in one language, then use “Suggest translations” and review the other tabs before saving. Names and addresses are kept as written.",
     "suggestTranslations": "Suggest translations",
