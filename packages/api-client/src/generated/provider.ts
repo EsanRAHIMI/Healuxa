@@ -1036,6 +1036,10 @@ export interface components {
             review_note?: string | null;
             /** @description Fields a reviewer asked to correct. */
             review_fields?: components["schemas"]["FacilityField"][];
+            /** @description True when the caller sees the private view (facility staff or platform reviewers). */
+            private_view?: boolean;
+            /** @description The caller's role at this facility. */
+            my_role?: components["schemas"]["StaffRole"] | null;
         };
         /** @enum {string} */
         FacilityField: "name" | "type" | "city" | "description" | "contact_email" | "public_email" | "phone" | "website" | "license_authority" | "license_number" | "accept_content_license" | "branches";

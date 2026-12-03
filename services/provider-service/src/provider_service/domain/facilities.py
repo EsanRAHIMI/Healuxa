@@ -49,7 +49,7 @@ EDITABLE_STATES = ("unverified", "draft", "changes_requested", "rejected")
 INVITATION_DAYS = 14
 
 
-def facility_schema(facility: Facility, *, private: bool) -> schemas.Facility:
+def facility_schema(facility: Facility, *, private: bool, role: str | None = None) -> schemas.Facility:
     return schemas.Facility(
         id=facility.id,
         type=facility.type,
@@ -72,6 +72,8 @@ def facility_schema(facility: Facility, *, private: bool) -> schemas.Facility:
         submitted_at=facility.submitted_at if private else None,
         review_note=facility.review_note if private else None,
         review_fields=list(facility.review_fields or []) if private else [],
+        private_view=private,
+        my_role=role,
     )
 
 
@@ -110,11 +112,19 @@ async def get_branch(db: AsyncSession, tenant_id: str, branch_id: str) -> Branch
 
 
 async def _visible_facility(db: AsyncSession, principal: Principal | None, tenant_id: str, facility_id: str) -> tuple[Facility, bool]:
+    facility, private, _ = await _visible_facility_role(db, principal, tenant_id, facility_id)
+    return facility, private
+
+
+async def _visible_facility_role(
+    db: AsyncSession, principal: Principal | None, tenant_id: str, facility_id: str
+) -> tuple[Facility, bool, str | None]:
     facility = await get_facility(db, tenant_id, facility_id)
-    private = is_facility_staff(principal) or await facility_role(db, principal, facility.id) is not None
+    role = await facility_role(db, principal, facility.id)
+    private = is_facility_staff(principal) or role is not None
     if not private and not is_public(facility):
         raise not_found("Facility")
-    return facility, private
+    return facility, private, role
 
 
 async def _stage_facility_event(db: AsyncSession, facility: Facility, principal: Principal) -> None:
@@ -203,22 +213,22 @@ class FacilityService:
         await _stage_staff_event(db, facility, principal, user_id=principal.user_id, role="facility_admin", change="added")
         await db.commit()
         await db.refresh(facility)
-        return facility_schema(facility, private=True), True
+        return facility_schema(facility, private=True, role="facility_admin"), True
 
     async def mine(self, db: AsyncSession, principal: Principal) -> list[schemas.Facility]:
         """Facilities where the caller holds any staff role (facility portal home), newest first."""
-        rows = await db.scalars(
-            select(Facility)
+        rows = await db.execute(
+            select(Facility, FacilityStaff.role)
             .join(FacilityStaff, FacilityStaff.facility_id == Facility.id)
             .where(Facility.tenant_id == principal.tenant_id, FacilityStaff.user_id == principal.user_id)
             .order_by(Facility.created_at.desc())
             .limit(200)
         )
-        return [facility_schema(f, private=True) for f in rows]
+        return [facility_schema(f, private=True, role=r) for f, r in rows.all()]
 
     async def get(self, db: AsyncSession, principal: Principal | None, tenant_id: str, facility_id: str) -> schemas.Facility:
-        facility, private = await _visible_facility(db, principal, tenant_id, facility_id)
-        return facility_schema(facility, private=private)
+        facility, private, role = await _visible_facility_role(db, principal, tenant_id, facility_id)
+        return facility_schema(facility, private=private, role=role)
 
     async def update(
         self, db: AsyncSession, principal: Principal, facility_id: str, body: schemas.FacilityPatch

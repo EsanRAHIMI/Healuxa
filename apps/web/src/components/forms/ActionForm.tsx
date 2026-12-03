@@ -95,7 +95,13 @@ export function ActionForm({
             </Alert>
           ) : null}
           {state.ok && showSuccess && state.message ? (
-            <Alert tone="success" role="status" title={state.message} />
+            <Alert tone="success" role="status" title={state.message}>
+              {state.detail ? (
+                <p className="mt-1 select-all break-all font-mono text-xs" dir="ltr" data-testid="form-success-detail">
+                  {state.detail}
+                </p>
+              ) : null}
+            </Alert>
           ) : null}
         </div>
       </form>

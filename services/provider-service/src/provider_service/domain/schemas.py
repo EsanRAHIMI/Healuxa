@@ -247,6 +247,10 @@ class Facility(BaseModel):
     submitted_at: datetime | None = None
     review_note: str | None = None
     review_fields: list[str] = Field(default_factory=list)
+    #: true when the caller sees the private view (facility staff or platform reviewers)
+    private_view: bool = False
+    #: the caller's role at this facility, if any
+    my_role: StaffRole | None = None
 
 
 class BranchInput(StrictModel):

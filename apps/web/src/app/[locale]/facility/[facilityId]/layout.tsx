@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 
 import { StatusBadge, VerificationBadge } from "@/components/domain/badges";
 import { PortalNav } from "@/components/site/PortalNav";
+import { Badge } from "@/components/ui/primitives";
 import { getT, resolveLocale } from "@/lib/i18n";
 import { getFacilityAs } from "@/lib/portal";
 
@@ -13,7 +14,7 @@ export default async function FacilityWorkspaceLayout({ children, params }: { ch
   if (!/^[A-Za-z0-9-]{10,36}$/.test(facilityId)) notFound();
   const t = getT(locale);
   const facility = await getFacilityAs(facilityId);
-  if (!facility || facility.license_number == null) notFound();
+  if (!facility || !facility.private_view) notFound();
   const base = `/${locale}/facility/${facility.id}`;
   return (
     <>
@@ -21,6 +22,7 @@ export default async function FacilityWorkspaceLayout({ children, params }: { ch
         <h1 className="text-3xl">{facility.name}</h1>
         <VerificationBadge status={facility.verification_status} locale={locale} />
         <StatusBadge status={facility.status} kind="providerStatus" locale={locale} />
+        {facility.is_test ? <Badge tone="warning">{t("biz.testBadge")}</Badge> : null}
       </div>
       <PortalNav
         label={t("fp.navLabel")}

@@ -50,6 +50,29 @@ export async function reviewFacilityAction(_prev: FormState, fd: FormData): Prom
   }, (locale) => ({ conflict: getT(locale)("admin.alreadyReviewed") }));
 }
 
+const FACILITY_FIELDS = ["name", "type", "city", "description", "contact_email", "public_email", "phone", "website", "license_authority", "license_number", "accept_content_license", "branches"] as const;
+
+/** Send a facility back to its team with the fields to correct (it stays private and editable). */
+export async function requestFacilityChangesAction(_prev: FormState, fd: FormData): Promise<FormState> {
+  return act(fd, async (locale) => {
+    await actionSession();
+    const t = getT(locale);
+    const fields = fd.getAll("fields").map(String).filter((f): f is (typeof FACILITY_FIELDS)[number] => (FACILITY_FIELDS as readonly string[]).includes(f));
+    if (!fields.length) return invalid(locale, { fields: t("biz.pickFields") });
+    const n = note(fd, locale);
+    if (typeof n !== "string") return n;
+    const api = await userApi();
+    await unwrap(
+      api.provider.POST("/facilities/{facility_id}/review", {
+        params: { path: { facility_id: str(fd, "facility_id") } },
+        body: { decision: "request_changes", note: n, fields },
+      }),
+    );
+    refresh();
+    return t("biz.changesRequested");
+  }, (locale) => ({ conflict: getT(locale)("admin.alreadyReviewed") }));
+}
+
 export async function changeProviderStatusAction(_prev: FormState, fd: FormData): Promise<FormState> {
   return act(fd, async (locale) => {
     await actionSession();

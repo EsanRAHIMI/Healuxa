@@ -1396,6 +1396,8 @@ components:
         submitted_at: { type: [string, "null"], format: date-time, description: Staff view only. }
         review_note: { type: [string, "null"], description: Staff view only. }
         review_fields: { type: array, items: { $ref: "#/components/schemas/FacilityField" }, description: Fields a reviewer asked to correct. }
+        private_view: { type: boolean, description: True when the caller sees the private view (facility staff or platform reviewers). }
+        my_role: { oneOf: [{ $ref: "#/components/schemas/StaffRole" }, { type: "null" }], description: The caller's role at this facility. }
     FacilityField:
       type: string
       enum: [name, type, city, description, contact_email, public_email, phone, website, license_authority, license_number, accept_content_license, branches]
