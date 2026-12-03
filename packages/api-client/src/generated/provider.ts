@@ -1194,6 +1194,12 @@ export interface components {
         InvitationInput: {
             email: string;
             role: components["schemas"]["StaffRole"];
+            /**
+             * @description Language of the invitation e-mail.
+             * @default en
+             * @enum {string}
+             */
+            locale: "en" | "ar" | "fa";
         };
         Invitation: {
             id: components["schemas"]["Id"];
@@ -1208,6 +1214,8 @@ export interface components {
             accepted_at?: string | null;
             /** @description Only in the response that creates the invitation. */
             token?: string | null;
+            /** @description Only in the creating response; whether the invitation e-mail was queued. */
+            email_sent?: boolean | null;
         };
         InvitationToken: {
             token: string;
@@ -1267,6 +1275,11 @@ export interface components {
             user_id: components["schemas"]["Id"];
             role: components["schemas"]["StaffRole"];
             created_at?: components["schemas"]["Timestamp"];
+            /** @description From identity-service (staff list only). */
+            full_name?: string | null;
+            /** @description Sign-in e-mail (staff list only). */
+            email?: string | null;
+            username?: string | null;
         };
         StaffMemberInput: {
             user_id: components["schemas"]["Id"];

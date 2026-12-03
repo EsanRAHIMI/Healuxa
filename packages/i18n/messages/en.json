@@ -2130,7 +2130,9 @@
     "pickFields": "Choose at least one field to correct.",
     "changesRequested": "Sent back with the fields to correct.",
     "missingLabel": "Still needed",
-    "fieldRequired": "Required to send for review."
+    "fieldRequired": "Required to send for review.",
+    "inviteEmailed": "Invitation e-mailed to {email}. You can also share this link:",
+    "unnamedMember": "Member"
   },
   "commission": {
     "title": "Commissions",

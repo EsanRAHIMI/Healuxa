@@ -245,6 +245,9 @@ services:
       DATABASE_URL: postgresql+asyncpg://hx_provider:${PROVIDER_DB_PASSWORD:?set PROVIDER_DB_PASSWORD}@postgres:5432/provider
       SUPPORTED_CURRENCIES: '["AED"]'
       PUBLIC_TENANT: healuxa-dubai
+      IDENTITY_SERVICE_URL: http://identity-service:8001
+      IDENTITY_SERVICE_TOKEN_URL: http://identity-service:8001/v1/auth/service-token
+      NOTIFICATION_SERVICE_URL: http://notification-service:8022
       WEB_CONCURRENCY: '1'
     expose:
     - '8005'

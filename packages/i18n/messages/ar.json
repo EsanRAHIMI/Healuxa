@@ -2130,7 +2130,9 @@
     "pickFields": "اختر حقلًا واحدًا على الأقل للتصحيح.",
     "changesRequested": "أُعيد مع الحقول المطلوب تصحيحها.",
     "missingLabel": "ما زال مطلوبًا",
-    "fieldRequired": "مطلوب للإرسال للمراجعة."
+    "fieldRequired": "مطلوب للإرسال للمراجعة.",
+    "inviteEmailed": "أُرسلت الدعوة بالبريد إلى {email}. يمكنك أيضًا مشاركة هذا الرابط:",
+    "unnamedMember": "عضو"
   },
   "commission": {
     "title": "العمولات",

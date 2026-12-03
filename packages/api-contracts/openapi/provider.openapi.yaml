@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Healuxa Provider Service API
-  version: 3.9.0
+  version: 3.10.0
   description: >
     Provider & Catalog Open Host Service. Owns typed providers, their professional credentials and
     verification, facilities (clinics/hospitals) and branches, provider–facility affiliations, the
@@ -1575,6 +1575,7 @@ components:
       properties:
         email: { type: string, maxLength: 320 }
         role: { $ref: "#/components/schemas/StaffRole" }
+        locale: { type: string, enum: [en, ar, fa], default: en, description: Language of the invitation e-mail. }
     Invitation:
       type: object
       required: [id, facility_id, email, role, status, created_at, expires_at]
@@ -1588,6 +1589,7 @@ components:
         expires_at: { $ref: "./_shared/components.yaml#/components/schemas/Timestamp" }
         accepted_at: { type: [string, "null"], format: date-time }
         token: { type: [string, "null"], description: Only in the response that creates the invitation. }
+        email_sent: { type: [boolean, "null"], description: Only in the creating response; whether the invitation e-mail was queued. }
     InvitationToken:
       type: object
       additionalProperties: false
@@ -1661,6 +1663,9 @@ components:
         user_id: { $ref: "./_shared/components.yaml#/components/schemas/Id" }
         role: { $ref: "#/components/schemas/StaffRole" }
         created_at: { $ref: "./_shared/components.yaml#/components/schemas/Timestamp" }
+        full_name: { type: [string, "null"], description: From identity-service (staff list only). }
+        email: { type: [string, "null"], description: Sign-in e-mail (staff list only). }
+        username: { type: [string, "null"] }
     StaffMemberInput:
       type: object
       additionalProperties: false

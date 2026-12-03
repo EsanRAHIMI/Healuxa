@@ -21,7 +21,8 @@ from ulid import ULID
 
 from provider_service.domain.access import conflict, facility_role, forbidden, is_facility_staff, not_found, unprocessable
 from provider_service.domain.providers import utcnow
-from provider_service.infra.models import Affiliation, CommissionProposal, Facility, Provider
+from provider_service.clients.services import get_services
+from provider_service.infra.models import Affiliation, CommissionProposal, Facility, FacilityStaff, Provider
 
 Side = Literal["facility", "provider"]
 FACILITY_ROLES = ("facility_admin", "billing")
@@ -194,6 +195,7 @@ async def propose(db: AsyncSession, principal: Principal, body: ProposalInput) -
     )
     db.add(proposal)
     await db.commit()
+    await _notify(db, proposal, facility, provider, to_side="provider" if side == "facility" else "facility", template="commission.proposed")
     return await _agreement(db, principal, facility, provider)
 
 
@@ -217,6 +219,8 @@ async def decide(db: AsyncSession, principal: Principal, proposal_id: str, actio
     proposal.decided_by, proposal.decided_at = principal.user_id, utcnow()
     proposal.decision_note = (body.note or "").strip() or None
     await db.commit()
+    if proposal.status in ("accepted", "declined"):
+        await _notify(db, proposal, facility, provider, to_side=proposal.proposed_by_side, template="commission.answered")
     return await _agreement(db, principal, facility, provider)
 
 
@@ -237,3 +241,21 @@ async def agreed_share(db: AsyncSession, tenant_id: str, facility_id: str, provi
     )
     return (row.business_share_bps, row.id) if row else (None, None)
 
+
+
+async def _notify(db: AsyncSession, proposal: CommissionProposal, facility: Facility, provider: Provider, *, to_side: Side, template: str) -> None:
+    """Tell the other side (best effort; the history in the portal is the record). Test businesses send nothing."""
+    if facility.is_test:
+        return
+    if to_side == "provider":
+        recipients = [provider.user_id] if provider.user_id else []
+    else:
+        recipients = list(
+            await db.scalars(select(FacilityStaff.user_id).where(FacilityStaff.facility_id == facility.id, FacilityStaff.role.in_(FACILITY_ROLES)))
+        )
+    data = {"facility": facility.name[:120], "provider": provider.display_name[:120], "share": f"{proposal.business_share_bps / 100:g}%"}
+    if template == "commission.answered":
+        data["outcome"] = proposal.status
+    await get_services().notify_users(
+        tenant_id=proposal.tenant_id, user_ids=recipients, template=template, data=data, key=f"commission-{proposal.id}-{proposal.status}"
+    )

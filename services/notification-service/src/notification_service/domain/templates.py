@@ -32,6 +32,10 @@ CATEGORY_KIND = {
 }
 
 LABELS: dict[str, dict[str, dict[str, str]]] = {
+    "commission_outcome": {
+        "accepted": {"en": "accepted", "ar": "قَبِل", "fa": "تأیید کرد"},
+        "declined": {"en": "declined", "ar": "رفض", "fa": "رد کرد"},
+    },
     "staff_role": {
         "facility_admin": {"en": "Administrator", "ar": "مدير", "fa": "مدیر"},
         "scheduler": {"en": "Scheduler", "ar": "منسّق المواعيد", "fa": "هماهنگ‌کنندهٔ نوبت‌ها"},
@@ -350,6 +354,53 @@ _TEMPLATES = [
             "en": ("Account notice", "There is an update on your Healuxa account. Open the app for details."),
             "ar": ("إشعار الحساب", "يوجد تحديث على حسابك في Healuxa. افتح التطبيق لمعرفة التفاصيل."),
             "fa": ("اطلاعیه حساب", "حساب Healuxa شما به‌روزرسانی شده است. برای جزئیات برنامه را باز کنید."),
+        },
+    ),
+    # Sent by provider-service to the other side of a doctor–business commission proposal.
+    Template(
+        key="commission.proposed",
+        category="account",
+        channels=("in_app", "email"),
+        params={"facility": "text", "provider": "text", "share": "text"},
+        texts={
+            "en": (
+                "New commission proposal: {facility} and {provider}",
+                "A new split has been proposed between {facility} and {provider}: the business would receive {share} of what remains after Healuxa's commission.\n\n"
+                "Open Commissions in your Healuxa portal to accept or decline it. Until you answer, the current split stays in force.",
+            ),
+            "ar": (
+                "اقتراح عمولة جديد: {facility} و{provider}",
+                "تم اقتراح تقسيم جديد بين {facility} و{provider}: تحصل المنشأة على {share} مما يتبقى بعد عمولة هيلوكسا.\n\n"
+                "افتح صفحة العمولات في بوابتك على Healuxa لقبوله أو رفضه. حتى ترد، يبقى التقسيم الحالي ساريًا.",
+            ),
+            "fa": (
+                "پیشنهاد جدید کمیسیون: {facility} و {provider}",
+                "تقسیم جدیدی بین {facility} و {provider} پیشنهاد شده است: سهم مرکز {share} از مبلغ باقی‌مانده پس از کمیسیون هیلوکسا.\n\n"
+                "برای تأیید یا رد، بخش کمیسیون‌ها را در پرتال Healuxa باز کنید. تا پاسخ شما، تقسیم فعلی معتبر است.",
+            ),
+        },
+    ),
+    Template(
+        key="commission.answered",
+        category="account",
+        channels=("in_app", "email"),
+        params={"facility": "text", "provider": "text", "share": "text", "outcome": "label:commission_outcome"},
+        texts={
+            "en": (
+                "Commission proposal {outcome}: {facility} and {provider}",
+                "The other side {outcome} your proposal for {facility} and {provider} (business share {share}).\n\n"
+                "You can see the full history under Commissions in your Healuxa portal.",
+            ),
+            "ar": (
+                "الرد على اقتراح العمولة: {facility} و{provider}",
+                "الطرف الآخر {outcome} اقتراحك بشأن {facility} و{provider} (حصة المنشأة {share}).\n\n"
+                "يمكنك رؤية السجل الكامل في صفحة العمولات في بوابتك على Healuxa.",
+            ),
+            "fa": (
+                "پاسخ به پیشنهاد کمیسیون: {facility} و {provider}",
+                "طرف مقابل پیشنهاد شما را برای {facility} و {provider} (سهم مرکز {share}) {outcome}.\n\n"
+                "سوابق کامل را در بخش کمیسیون‌های پرتال Healuxa ببینید.",
+            ),
         },
     ),
     # Requested by provider-service when a business invites someone (who may have no account yet). Email only.

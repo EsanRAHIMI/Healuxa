@@ -91,6 +91,25 @@ class HttpServices:
             logger.warning("invitation e-mail not queued: %s", type(exc).__name__)
             return False
 
+    async def notify_users(self, *, tenant_id: str, user_ids: list[str], template: str, data: dict, key: str) -> int:
+        """In-app + e-mail notification to each account; returns how many were queued."""
+        if not settings.outbound_enabled or not user_ids:
+            return 0
+        queued = 0
+        try:
+            async with httpx.AsyncClient(timeout=5.0, transport=self._transport) as client:
+                bearer = await self._tokens.get(client)
+                for user_id in dict.fromkeys(user_ids):
+                    response = await client.post(
+                        f"{settings.notification_service_url.rstrip('/')}/v1/notifications/send",
+                        json={"user_id": user_id, "tenant_id": tenant_id, "template": template, "data": data},
+                        headers={"Authorization": f"Bearer {bearer}", "Idempotency-Key": f"{key}-{user_id}"[:128]},
+                    )
+                    queued += response.status_code == 202
+        except (httpx.HTTPError, ValueError, KeyError) as exc:
+            logger.warning("notification not queued: %s", type(exc).__name__)
+        return queued
+
 
 _services: HttpServices | None = None
 

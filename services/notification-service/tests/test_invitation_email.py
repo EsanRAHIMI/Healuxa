@@ -56,3 +56,13 @@ async def test_exactly_one_recipient_and_valid_params(client: AsyncClient) -> No
     assert (await client.post("/v1/notifications/send", json=neither, headers=headers)).status_code == 422
     bad = {"email": EMAIL, "template": "facility.invitation", "data": {"facility": "A\nB", "role": "scheduler", "link": secrets.token_urlsafe(32)}}
     assert (await client.post("/v1/notifications/send", json=bad, headers=headers)).status_code == 422
+
+
+async def test_commission_templates_render_for_accounts(client: AsyncClient) -> None:
+    from helpers import send
+
+    uid = new_id()
+    result = await send(client, uid, "commission.proposed", data={"facility": "Clinic A", "provider": "Dr B", "share": "30%"}, locale="fa")
+    assert {d["channel"] for d in result["deliveries"]} == {"in_app", "email"}
+    answered = await send(client, uid, "commission.answered", data={"facility": "Clinic A", "provider": "Dr B", "share": "30%", "outcome": "accepted"})
+    assert answered["notification_id"]

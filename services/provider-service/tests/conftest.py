@@ -54,6 +54,7 @@ class FakeServices:
     def __init__(self) -> None:
         self.names: dict[str, dict] = {}
         self.sent: list[dict] = []
+        self.notified: list[dict] = []
 
     async def profiles(self, tenant_id: str, user_ids: list[str]) -> dict[str, dict]:
         return {u: self.names[u] for u in user_ids if u in self.names}
@@ -61,6 +62,10 @@ class FakeServices:
     async def send_invitation(self, **kwargs) -> bool:
         self.sent.append(kwargs)
         return True
+
+    async def notify_users(self, **kwargs) -> int:
+        self.notified.append(kwargs)
+        return len(kwargs["user_ids"])
 
 
 @pytest.fixture(autouse=True)
