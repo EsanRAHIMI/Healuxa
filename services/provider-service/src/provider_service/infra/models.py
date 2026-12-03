@@ -283,6 +283,8 @@ class Affiliation(Base):
 class ServiceOffering(Base):
     __tablename__ = "service_offerings"
     __table_args__ = (
+        CheckConstraint("sample_collection IS NULL OR sample_collection IN ('in_center', 'home', 'both')", name="ck_offerings_sample_collection"),
+        CheckConstraint("turnaround_hours IS NULL OR turnaround_hours BETWEEN 1 AND 2160", name="ck_offerings_turnaround"),
         CheckConstraint("duration_minutes BETWEEN 5 AND 720", name="ck_offerings_duration"),
         CheckConstraint("buffer_minutes BETWEEN 0 AND 240", name="ck_offerings_buffer"),
         CheckConstraint(
@@ -316,6 +318,10 @@ class ServiceOffering(Base):
     price_type: Mapped[str] = mapped_column(String(16), nullable=False)
     professional_fee_minor: Mapped[int | None] = mapped_column(Integer)
     facility_fee_minor: Mapped[int | None] = mapped_column(Integer)
+    # Laboratory test details (optional): sample collection, preparation (per language), time to result.
+    sample_collection: Mapped[str | None] = mapped_column(String(16))
+    preparation: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, server_default=text("'{}'::jsonb"))
+    turnaround_hours: Mapped[int | None] = mapped_column(Integer)
     currency: Mapped[str] = mapped_column(String(3), nullable=False, server_default="AED")
     # Operator key from a catalogue import; a re-import with the same key updates this row.
     external_ref: Mapped[str | None] = mapped_column(String(100))

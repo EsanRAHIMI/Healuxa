@@ -11,7 +11,7 @@ import { Alert, Card, EmptyState, Section } from "@/components/ui/primitives";
 import { userApi } from "@/lib/api";
 import { listPublicServices } from "@/lib/catalog";
 import { getT, resolveLocale } from "@/lib/i18n";
-import { getBranchesAs } from "@/lib/portal";
+import { getBranchesAs, getFacilityAs } from "@/lib/portal";
 
 /** Offerings of affiliated practitioners at this facility; facility_admins may create/edit them. */
 export default async function FacilityOfferings({ params }: { params: Promise<{ locale: string; facilityId: string }> }) {
@@ -19,6 +19,7 @@ export default async function FacilityOfferings({ params }: { params: Promise<{ 
   const { facilityId } = await params;
   const t = getT(locale);
   const api = await userApi();
+  const facility = await getFacilityAs(facilityId).catch(() => null);
   const data = await settle(async () => {
     const [affs, branches, offerings] = await Promise.all([
       unwrap(api.provider.GET("/facilities/{facility_id}/affiliations", { params: { path: { facility_id: facilityId } } })),
@@ -70,7 +71,7 @@ export default async function FacilityOfferings({ params }: { params: Promise<{ 
           <Card className="max-w-3xl">
             <Form action={createOfferingAction} locale={locale} label={t("pp.addOffering")} resetOnSuccess testId="facility-offering-form">
               <SelectField name="practice" label={t("fp.practitioner")} required requiredLabel={t("common.required")} options={practiceOptions} className="mb-5" />
-              <OfferingFields locale={locale} />
+              <OfferingFields locale={locale} lab={facility?.type === "laboratory"} />
               <div className="mt-6">
                 <SubmitButton pendingLabel={t("common.saving")}>{t("pp.addOffering")}</SubmitButton>
               </div>

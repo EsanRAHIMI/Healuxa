@@ -1314,6 +1314,14 @@ export interface components {
             facility_fee?: components["schemas"]["Money"] | null;
             /** @enum {string} */
             status: "draft" | "active" | "retired";
+            /**
+             * @description Laboratory tests: where the sample is taken.
+             * @enum {string|null}
+             */
+            sample_collection?: "in_center" | "home" | "both" | null;
+            preparation?: components["schemas"]["LocalizedText"];
+            /** @description Usual time to the result */
+            turnaround_hours?: number | null;
         };
         ServiceOfferingInput: {
             branch_id: components["schemas"]["Id"];
@@ -1334,6 +1342,14 @@ export interface components {
             facility_fee_minor?: number;
             /** @default AED */
             currency: string;
+            /**
+             * @description Laboratory tests: where the sample is taken.
+             * @enum {string}
+             */
+            sample_collection?: "in_center" | "home" | "both";
+            preparation?: components["schemas"]["LocalizedText"];
+            /** @description Usual time to the result. */
+            turnaround_hours?: number;
         };
         ServiceOfferingPatch: {
             name?: string;
@@ -1346,6 +1362,14 @@ export interface components {
             facility_fee_minor?: number;
             /** @enum {string} */
             status?: "draft" | "active" | "retired";
+            /**
+             * @description Laboratory tests: where the sample is taken; null clears it.
+             * @enum {string|null}
+             */
+            sample_collection?: "in_center" | "home" | "both" | null;
+            preparation?: components["schemas"]["LocalizedText"];
+            /** @description Usual time to the result; null clears it. */
+            turnaround_hours?: number | null;
         };
         AvailabilityRule: {
             id: components["schemas"]["Id"];

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Healuxa Provider Service API
-  version: 3.9.0
+  version: 3.11.0
   description: >
     Provider & Catalog Open Host Service. Owns typed providers, their professional credentials and
     verification, facilities (clinics/hospitals) and branches, provider–facility affiliations, the
@@ -1712,6 +1712,9 @@ components:
         professional_fee: { oneOf: [{ $ref: "./_shared/components.yaml#/components/schemas/Money" }, { type: "null" }] }
         facility_fee: { oneOf: [{ $ref: "./_shared/components.yaml#/components/schemas/Money" }, { type: "null" }] }
         status: { type: string, enum: [draft, active, retired] }
+        sample_collection: { type: [string, "null"], enum: [in_center, home, both, null], description: "Laboratory tests: where the sample is taken." }
+        preparation: { $ref: "#/components/schemas/LocalizedText" }
+        turnaround_hours: { type: [integer, "null"], description: Usual time to the result, in hours. }
     ServiceOfferingInput:
       type: object
       additionalProperties: false
@@ -1728,6 +1731,9 @@ components:
         professional_fee_minor: { type: integer, minimum: 0 }
         facility_fee_minor: { type: integer, minimum: 0 }
         currency: { type: string, pattern: "^[A-Z]{3}$", default: AED }
+        sample_collection: { type: string, enum: [in_center, home, both], description: "Laboratory tests: where the sample is taken." }
+        preparation: { $ref: "#/components/schemas/LocalizedText" }
+        turnaround_hours: { type: integer, minimum: 1, maximum: 2160, description: Usual time to the result. }
     ServiceOfferingPatch:
       type: object
       additionalProperties: false
@@ -1740,6 +1746,9 @@ components:
         professional_fee_minor: { type: integer, minimum: 0 }
         facility_fee_minor: { type: integer, minimum: 0 }
         status: { type: string, enum: [draft, active, retired] }
+        sample_collection: { type: [string, "null"], enum: [in_center, home, both, null], description: "Laboratory tests: where the sample is taken; null clears it." }
+        preparation: { $ref: "#/components/schemas/LocalizedText" }
+        turnaround_hours: { type: [integer, "null"], minimum: 1, maximum: 2160, description: Usual time to the result; null clears it. }
     AvailabilityRule:
       type: object
       required: [id, provider_id, branch_id, weekday, start, end, effective_from]

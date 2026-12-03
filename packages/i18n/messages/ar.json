@@ -2170,5 +2170,21 @@
     "status_declined": "مرفوض",
     "status_withdrawn": "مسحوب",
     "status_superseded": "مستبدل"
+  },
+  "lab": {
+    "detailsTitle": "تفاصيل التحليل المخبري",
+    "detailsHint": "للتحاليل المخبرية: طريقة سحب العينة والتحضير وموعد النتيجة. اتركه فارغًا للخدمات الأخرى.",
+    "sampleCollection": "سحب العينة",
+    "notLab": "ليس تحليلًا مخبريًا",
+    "sample_in_center": "سحب العينة في المركز",
+    "sample_home": "سحب العينة في المنزل",
+    "sample_both": "في المركز أو في المنزل",
+    "turnaround": "مدة النتيجة (ساعات)",
+    "turnaroundHint": "المدة المعتادة حتى جاهزية النتيجة، مثل 24.",
+    "errTurnaround": "أدخل عدد ساعات من 1 إلى 2160.",
+    "preparation": "التحضير",
+    "preparationHint": "ما يجب على المريض فعله قبل التحليل، بلغة هذه الصفحة.",
+    "resultInHours": "النتيجة خلال نحو {hours} ساعة",
+    "resultInDays": "النتيجة خلال نحو {days} أيام"
   }
 }

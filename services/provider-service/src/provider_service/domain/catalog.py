@@ -43,6 +43,9 @@ def offering_schema(offering: ServiceOffering) -> schemas.ServiceOffering:
         professional_fee=_money(offering.professional_fee_minor, offering.currency),
         facility_fee=_money(offering.facility_fee_minor, offering.currency),
         status=offering.status,
+        sample_collection=offering.sample_collection,
+        preparation=offering.preparation or {},
+        turnaround_hours=offering.turnaround_hours,
     )
 
 
@@ -102,6 +105,9 @@ class CatalogService:
             facility_fee_minor=(body.facility_fee_minor or 0) if is_priced else None,
             currency=body.currency,
             status="active",
+            sample_collection=body.sample_collection,
+            preparation=body.preparation or {},
+            turnaround_hours=body.turnaround_hours,
         )
         db.add(offering)
         await db.commit()
@@ -123,7 +129,7 @@ class CatalogService:
             raise not_found("Service offering")
         changes = body.model_dump(exclude_unset=True)
         for field, value in changes.items():
-            setattr(offering, field, value if field != "description" else (value or {}))
+            setattr(offering, field, value if field not in ("description", "preparation") else (value or {}))
         if offering.price_type == "on_request":
             offering.professional_fee_minor = None
             offering.facility_fee_minor = None
