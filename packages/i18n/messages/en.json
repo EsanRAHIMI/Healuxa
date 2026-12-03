@@ -2132,7 +2132,21 @@
     "missingLabel": "Still needed",
     "fieldRequired": "Required to send for review.",
     "inviteEmailed": "Invitation e-mailed to {email}. You can also share this link:",
-    "unnamedMember": "Member"
+    "unnamedMember": "Member",
+    "descriptionLabel": "About this business",
+    "descriptionHint": "Write in one language, then use “Suggest translations” and review the other tabs before saving. Names and addresses are kept as written.",
+    "suggestTranslations": "Suggest translations",
+    "suggesting": "Translating…",
+    "suggestedReview": "Suggested translations added (marked •). Review them before saving.",
+    "suggestFailed": "Translation is not available right now. You can type the other languages yourself.",
+    "suggestEmpty": "Write the text in this tab first.",
+    "autosaveIdle": "Changes are saved automatically.",
+    "autosavePending": "Unsaved changes…",
+    "autosaveSaved": "Saved.",
+    "mapHint": "Click the map to pin the branch, or use your current location.",
+    "mapLocate": "Use my location",
+    "mapLocating": "Finding your location…",
+    "mapDenied": "Location is not available. Click the map instead."
   },
   "commission": {
     "title": "Commissions",
@@ -2172,5 +2186,21 @@
     "status_declined": "Declined",
     "status_withdrawn": "Withdrawn",
     "status_superseded": "Replaced"
+  },
+  "lab": {
+    "detailsTitle": "Laboratory test details",
+    "detailsHint": "For laboratory tests: how the sample is taken, how to prepare and when the result is ready. Leave empty for other services.",
+    "sampleCollection": "Sample collection",
+    "notLab": "Not a laboratory test",
+    "sample_in_center": "Sample taken at the centre",
+    "sample_home": "Sample taken at home",
+    "sample_both": "At the centre or at home",
+    "turnaround": "Time to result (hours)",
+    "turnaroundHint": "Usual time until the result is ready, e.g. 24.",
+    "errTurnaround": "Enter whole hours from 1 to 2160.",
+    "preparation": "Preparation",
+    "preparationHint": "What the patient should do before the test, in this page's language.",
+    "resultInHours": "Result in about {hours} hours",
+    "resultInDays": "Result in about {days} days"
   }
 }

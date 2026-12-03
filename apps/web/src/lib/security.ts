@@ -38,7 +38,8 @@ export function buildCsp(
     // Inline style attributes/elements (React style props, Radix scroll-lock) are allowed; no remote CSS.
     "style-src": ["'self'", "'unsafe-inline'"],
     // Stripe hosted payment fields (card data never touches Healuxa): frames, API and assets.
-    "img-src": ["'self'", "data:", "blob:", "https://*.stripe.com", ...ga, ...meta],
+    // tile.openstreetmap.org: map tiles for pinning a branch (facility portal).
+    "img-src": ["'self'", "data:", "blob:", "https://*.stripe.com", "https://tile.openstreetmap.org", ...ga, ...meta],
     "font-src": ["'self'"],
     "connect-src": ["'self'", "https://api.stripe.com", "https://m.stripe.network", ...ga, ...(dev ? ["ws:", "wss:"] : [])],
     "manifest-src": ["'self'"],

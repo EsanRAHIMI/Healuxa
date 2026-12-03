@@ -4,6 +4,23 @@
  */
 
 export interface paths {
+    "/ai/translate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Suggested translations of business-profile text, to review before saving (profile managers only) */
+        post: operations["suggestTranslation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/ai/sessions": {
         parameters: {
             query?: never;
@@ -226,10 +243,6 @@ export interface components {
             kind: "handoff";
             href: string;
         };
-        /** @description ULID/UUID identifier. */
-        Id: string;
-        /** Format: date-time */
-        Timestamp: string;
         /** @description RFC 9457-compatible problem details. Used by ALL non-2xx responses. */
         Error: {
             /**
@@ -259,17 +272,12 @@ export interface components {
                 message?: string;
             }[];
         };
+        /** @description ULID/UUID identifier. */
+        Id: string;
+        /** Format: date-time */
+        Timestamp: string;
     };
     responses: {
-        /** @description Missing or invalid token. */
-        Unauthorized: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["Error"];
-            };
-        };
         /** @description Authenticated but lacks permission/scope/ownership. */
         Forbidden: {
             headers: {
@@ -281,6 +289,15 @@ export interface components {
         };
         /** @description Semantically invalid request. */
         Unprocessable: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description Missing or invalid token. */
+        Unauthorized: {
             headers: {
                 [name: string]: unknown;
             };
@@ -332,6 +349,51 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    suggestTranslation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    text: string;
+                    /** @enum {string} */
+                    source: "en" | "ar" | "fa";
+                    targets: ("en" | "ar" | "fa")[];
+                    /** @description Names to keep exactly as written. */
+                    keep?: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        translations: {
+                            [key: string]: string;
+                        };
+                        suggestion: boolean;
+                    };
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["Unprocessable"];
+            /** @description Translation is not configured or temporarily unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     createAiSession: {
         parameters: {
             query?: never;

@@ -12,6 +12,7 @@ from healuxa_py_common.observability.tracing import TraceMiddleware, configure_l
 from sqlalchemy import text
 
 from ai_orchestrator.api.sessions import router as sessions_router
+from ai_orchestrator.api.translate import router as translate_router
 from ai_orchestrator.config import settings
 from ai_orchestrator.consumers.user_deleted import build_consumer as build_user_deleted_consumer
 from ai_orchestrator.infra.db import SessionLocal, engine
@@ -43,6 +44,7 @@ def create_app() -> FastAPI:
     )
     app.add_middleware(TraceMiddleware)
     app.include_router(sessions_router)
+    app.include_router(translate_router)
 
     @app.exception_handler(ApiError)
     async def handle_api_error(request: Request, exc: ApiError) -> JSONResponse:

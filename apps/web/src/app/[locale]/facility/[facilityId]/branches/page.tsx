@@ -5,6 +5,7 @@ import { createBranchAction } from "@/actions/facility";
 import { StatusBadge } from "@/components/domain/badges";
 import { SelectField, SubmitButton, TextField } from "@/components/forms/fields";
 import { Form } from "@/components/forms/Form";
+import { MapPicker } from "@/components/portal/MapPicker";
 import { Card, EmptyState, Section } from "@/components/ui/primitives";
 import { getT, resolveLocale } from "@/lib/i18n";
 import { getBranchesAs } from "@/lib/portal";
@@ -55,6 +56,7 @@ export default async function BranchesPage({ params }: { params: Promise<{ local
               <SelectField name="timezone" label={t("pp.timezone")} {...req} defaultValue="Asia/Dubai" options={ZONES.map((z) => ({ value: z, label: z }))} />
               <TextField name="latitude" label={t("fp.latitude")} {...opt} inputMode="decimal" dir="ltr" />
               <TextField name="longitude" label={t("fp.longitude")} {...opt} inputMode="decimal" dir="ltr" />
+              <MapPicker labels={{ hint: t("biz.mapHint"), locate: t("biz.mapLocate"), locating: t("biz.mapLocating"), denied: t("biz.mapDenied") }} />
               <TextField name="phone" type="tel" label={t("fp.phone")} {...opt} dir="ltr" />
             </div>
             <div className="mt-6">

@@ -417,8 +417,13 @@ class ServiceOfferingInput(StrictModel):
     professional_fee_minor: int | None = Field(default=None, ge=0)
     facility_fee_minor: int | None = Field(default=None, ge=0)
     currency: str = Field(default="AED", pattern=r"^[A-Z]{3}$")
+    # Laboratory test details (optional)
+    sample_collection: Literal["in_center", "home", "both"] | None = None
+    preparation: dict[str, str] | None = None
+    turnaround_hours: int | None = Field(default=None, ge=1, le=2160)
 
     _description = field_validator("description")(_check_localized)
+    _preparation = field_validator("preparation")(_check_localized)
 
     @model_validator(mode="after")
     def _price(self) -> ServiceOfferingInput:
@@ -439,8 +444,12 @@ class ServiceOfferingPatch(StrictModel):
     professional_fee_minor: int | None = Field(default=None, ge=0)
     facility_fee_minor: int | None = Field(default=None, ge=0)
     status: Literal["draft", "active", "retired"] | None = None
+    sample_collection: Literal["in_center", "home", "both"] | None = None
+    preparation: dict[str, str] | None = None
+    turnaround_hours: int | None = Field(default=None, ge=1, le=2160)
 
     _description = field_validator("description")(_check_localized)
+    _preparation = field_validator("preparation")(_check_localized)
 
 
 class ServiceOffering(BaseModel):
@@ -459,6 +468,9 @@ class ServiceOffering(BaseModel):
     professional_fee: Money | None
     facility_fee: Money | None
     status: Literal["draft", "active", "retired"]
+    sample_collection: Literal["in_center", "home", "both"] | None = None
+    preparation: dict[str, str] = Field(default_factory=dict)
+    turnaround_hours: int | None = None
 
 
 # ── Availability ─────────────────────────────────────────────────────────────────────────────
