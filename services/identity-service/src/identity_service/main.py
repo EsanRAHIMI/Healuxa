@@ -26,6 +26,7 @@ from identity_service.infra.db import SessionLocal, engine
 from identity_service.infra.models import OUTBOX, ServiceClient
 from identity_service.infra.redis_client import close_redis, get_redis
 from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
 
 
 async def _seed_service_client() -> None:
@@ -41,7 +42,11 @@ async def _seed_service_client() -> None:
                 scopes=["service"],
             )
         )
-        await db.commit()
+        try:
+            await db.commit()
+        except IntegrityError:
+            # Another worker of this service seeded it at the same moment; that row is the same client.
+            await db.rollback()
 
 
 @asynccontextmanager

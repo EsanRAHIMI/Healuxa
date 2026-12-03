@@ -2001,7 +2001,7 @@
   },
   "adminTx": {
     "title": "Transactions",
-    "lead": "Every payment on the platform with totals per currency.",
+    "lead": "Every transaction on the platform, with totals per currency.",
     "lastDays": "Last {days} days",
     "period": "Period",
     "userId": "Customer ID",

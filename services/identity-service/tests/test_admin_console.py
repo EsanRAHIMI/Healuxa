@@ -112,3 +112,17 @@ async def test_roles_and_session_revocation(client: AsyncClient) -> None:
     await _login(client, email)  # still allowed to sign in again
     actions = [a["action"] for a in (await client.get("/v1/iam/audit", headers=admin)).json()["data"]]
     assert actions[:2] == ["user.sessions_revoked", "user.roles"]
+
+
+async def test_concurrent_start_up_sync_is_safe(client: AsyncClient) -> None:
+    """Two workers starting at once must not both insert the same membership."""
+    import asyncio
+
+    email, _ = await _register(client)
+
+    async def run() -> None:
+        async with SessionLocal() as db:
+            await sync_superadmins(db, email)
+
+    await asyncio.gather(run(), run(), run())
+    assert (await client.get("/v1/iam/stats", headers=await _login(client, email))).status_code == 200

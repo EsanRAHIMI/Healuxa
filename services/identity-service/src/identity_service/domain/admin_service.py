@@ -12,7 +12,7 @@ import logging
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from sqlalchemy import Date, String, cast, delete, func, literal_column, or_, select
+from sqlalchemy import Date, String, cast, delete, func, literal_column, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from ulid import ULID
 
@@ -47,6 +47,8 @@ async def sync_superadmins(db: AsyncSession, raw_emails: str | None, *, tenant_i
     """Refresh the superadmin role's permissions; when ``raw_emails`` lists e-mails, make its members exactly those
     accounts. Unset or empty leaves memberships unchanged (so a missing setting never locks everyone out)."""
     tenant = tenant_id or settings.tenant_default
+    # Workers of this service start together: serialise them so only one changes the rows at a time.
+    await db.execute(text("SELECT pg_advisory_xact_lock(hashtext('identity:superadmin-sync'))"))
     role = await db.scalar(select(Role).where(Role.tenant_id == tenant, Role.name == SUPERADMIN))
     if role is None:
         role = Role(id=str(ULID()), name=SUPERADMIN, tenant_id=tenant, permissions=[])
