@@ -91,7 +91,7 @@ Compose marks every **required** variable as `${VAR:?}`, so the stack refuses to
 | `APPLE_TEAM_ID`, `ANDROID_CERT_SHA256` | empty | Serve `/.well-known/apple-app-site-association` and `assetlinks.json`; both return 404 while unset. The Apple Team ID is `4A6WSFKR2T`. |
 | `NEXT_PUBLIC_GA_MEASUREMENT_ID`, `NEXT_PUBLIC_META_PIXEL_ID` | empty | Ad measurement, loaded only after consent |
 | `SELLER_LEGAL_NAME`, `SELLER_ADDRESS`, `SELLER_TRN`, `TAX_CONFIG_REVIEWED`, `PLATFORM_FEE_FIXED_MINOR` | empty, `false`, `0` | Invoices and fees; set these before real transactions |
-| `PLATFORM_FEE_BPS` | `1000` (10%) | Healuxa's commission, taken out of the service price (not added to the patient's bill). This is the default: the super admin can set a different rate per business in the admin console (`/admin/commissions`). Leave unset to keep 10%; businesses cannot change it. |
+| `PLATFORM_FEE_BPS` | `1000` (10%) | Healuxa's commission, taken out of the service price (not added to the patient's bill). This is the default: the super admin can set a different rate per business on each business page in the admin console. Leave unset to keep 10%; businesses cannot change it. |
 | `SUPPORT_EMAIL`, `SUPPORT_PHONE`, `SUPPORT_WHATSAPP` | empty | Contact details shown on the site |
 | `APP_VERSION` | empty | Build label shown in health output |
 | `SUPERADMIN_EMAILS` | empty | Comma-separated e-mails of the super admins (full admin console at `/admin`). Applied when identity-service starts; the account must already exist. Empty leaves roles unchanged. |

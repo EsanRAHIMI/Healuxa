@@ -48,7 +48,7 @@ export default async function AdminUser({ params }: { params: Promise<{ locale: 
   return (
     <>
       <nav aria-label={t("a11y.breadcrumb")} className="mb-4 text-sm">
-        <Link href={`/${locale}/admin/users`}>{t("adminUsers.title")}</Link>
+        <Link href={`/${locale}/admin?tab=users#directory`}>{t("adminUsers.title")}</Link>
       </nav>
       <PageHeader title={u.full_name || u.username || u.email || u.id} lead={u.email ?? undefined} />
       <div className="mb-6 flex flex-wrap items-center gap-2">

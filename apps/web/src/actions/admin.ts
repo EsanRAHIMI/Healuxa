@@ -144,3 +144,63 @@ export async function commitCatalogImportAction(_prev: FormState, fd: FormData):
     return { conflict: t("catalogImport.notCommittable"), unprocessable: t("catalogImport.commitFailed") };
   });
 }
+
+const HUB_ID = /^[A-Za-z0-9-]{10,36}$/;
+
+/**
+ * One-step doctor decision from the admin hub. "approve" verifies the waiting licence (or records the
+ * licence the reviewer checked in the registry) and makes the doctor live; "reject" needs a reason.
+ */
+export async function providerDecisionAction(_prev: FormState, fd: FormData): Promise<FormState> {
+  return act(fd, async (locale) => {
+    await actionSession();
+    const t = getT(locale);
+    const id = str(fd, "provider_id");
+    if (!HUB_ID.test(id)) return invalid(locale, { note: "invalid" });
+    const api = await userApi();
+    if (str(fd, "decision") === "reject") {
+      const n = note(fd, locale);
+      if (typeof n !== "string") return n;
+      await unwrap(api.provider.POST("/admin/providers/{provider_id}/reject", { params: { path: { provider_id: id } }, body: { note: n } }));
+      refresh();
+      return t("hub.doctorRejected");
+    }
+    const number = str(fd, "licence_number");
+    const authority = str(fd, "licence_authority");
+    const n = str(fd, "note") || t("hub.defaultApproveNote");
+    if (n.length < 3 || n.length > 1000) return invalid(locale, { note: t("admin.errNote") });
+    await unwrap(
+      api.provider.POST("/admin/providers/{provider_id}/approve", {
+        params: { path: { provider_id: id } },
+        body: { note: n, ...(number ? { licence: { issuing_authority: authority || "DHA", number: number.slice(0, 64) } } : {}) },
+      }),
+    );
+    refresh();
+    return t("hub.doctorApproved");
+  }, (locale) => ({ unprocessable: getT(locale)("hub.needLicence"), conflict: getT(locale)("admin.alreadyReviewed") }));
+}
+
+/** One-step business decision from the admin hub: approve, reject or ask for changes. */
+export async function facilityDecisionAction(_prev: FormState, fd: FormData): Promise<FormState> {
+  return act(fd, async (locale) => {
+    await actionSession();
+    const t = getT(locale);
+    const id = str(fd, "facility_id");
+    const decision = str(fd, "decision");
+    if (!HUB_ID.test(id) || !["approve", "reject", "request_changes"].includes(decision)) return invalid(locale, { note: "invalid" });
+    let n = str(fd, "note");
+    if (decision === "approve" && !n) n = t("hub.defaultApproveNote");
+    if (n.length < 3 || n.length > 1000) return invalid(locale, { note: t("admin.errNote") });
+    const fields = fd.getAll("fields").map(String).filter((f) => (FACILITY_FIELDS as readonly string[]).includes(f)) as (typeof FACILITY_FIELDS)[number][];
+    if (decision === "request_changes" && !fields.length) return invalid(locale, { fields: t("biz.pickFields") });
+    const api = await userApi();
+    await unwrap(
+      api.provider.POST("/admin/facilities/{facility_id}/decision", {
+        params: { path: { facility_id: id } },
+        body: { decision: decision as "approve" | "reject" | "request_changes", note: n, ...(decision === "request_changes" ? { fields } : {}) },
+      }),
+    );
+    refresh();
+    return t(`hub.business_${decision}`);
+  }, (locale) => ({ conflict: getT(locale)("admin.alreadyReviewed") }));
+}

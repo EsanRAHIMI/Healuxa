@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Healuxa Provider Service API
-  version: 3.13.0
+  version: 3.14.0
   description: >
     Provider & Catalog Open Host Service. Owns typed providers, their professional credentials and
     verification, facilities (clinics/hospitals) and branches, provider–facility affiliations, the
@@ -1082,6 +1082,139 @@ paths:
         "403": { $ref: "./_shared/components.yaml#/components/responses/Forbidden" }
         "404": { $ref: "./_shared/components.yaml#/components/responses/NotFound" }
         "422": { $ref: "./_shared/components.yaml#/components/responses/Unprocessable" }
+  /admin/hub/providers:
+    get:
+      operationId: listHubProviders
+      summary: Doctors with a one-line summary and what blocks them from being live
+      tags: [admin]
+      x-required-permission: providers:verify
+      parameters:
+        - { name: q, in: query, description: Name (or city for businesses), schema: { type: string, maxLength: 100 } }
+        - { name: group, in: query, description: "attention = waiting for a decision or unfinished; live; inactive; all", schema: { type: string, enum: [attention, live, inactive, all], default: all } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 25 } }
+        - { name: offset, in: query, schema: { type: integer, minimum: 0, maximum: 100000, default: 0 } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, has_more]
+                properties:
+                  data: { type: array, items: { $ref: "#/components/schemas/AdminProviderRow" } }
+                  has_more: { type: boolean }
+        "401": { $ref: "./_shared/components.yaml#/components/responses/Unauthorized" }
+        "403": { $ref: "./_shared/components.yaml#/components/responses/Forbidden" }
+  /admin/hub/facilities:
+    get:
+      operationId: listHubFacilities
+      summary: Businesses with counts, commission rate and what they wait for
+      tags: [admin]
+      x-required-permission: facilities:verify
+      parameters:
+        - { name: q, in: query, description: Name (or city for businesses), schema: { type: string, maxLength: 100 } }
+        - { name: group, in: query, description: "attention = waiting for a decision or unfinished; live; inactive; all", schema: { type: string, enum: [attention, live, inactive, all], default: all } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 25 } }
+        - { name: offset, in: query, schema: { type: integer, minimum: 0, maximum: 100000, default: 0 } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, has_more]
+                properties:
+                  data: { type: array, items: { $ref: "#/components/schemas/AdminFacilityRow" } }
+                  has_more: { type: boolean }
+        "401": { $ref: "./_shared/components.yaml#/components/responses/Unauthorized" }
+        "403": { $ref: "./_shared/components.yaml#/components/responses/Forbidden" }
+  /admin/providers/{provider_id}/approve:
+    parameters:
+      - { name: provider_id, in: path, required: true, schema: { type: string, pattern: "^[A-Za-z0-9-]{10,36}$" } }
+    post:
+      operationId: approveProvider
+      summary: Verify the waiting licence (or the one the reviewer checked in the registry) and make the doctor live
+      tags: [admin]
+      x-required-permission: providers:verify
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ProviderApproval" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AdminProviderRow" }
+        "403": { $ref: "./_shared/components.yaml#/components/responses/Forbidden" }
+        "404": { $ref: "./_shared/components.yaml#/components/responses/NotFound" }
+        "409": { $ref: "./_shared/components.yaml#/components/responses/Conflict" }
+        "422": { $ref: "./_shared/components.yaml#/components/responses/Unprocessable" }
+  /admin/providers/{provider_id}/reject:
+    parameters:
+      - { name: provider_id, in: path, required: true, schema: { type: string, pattern: "^[A-Za-z0-9-]{10,36}$" } }
+    post:
+      operationId: rejectProvider
+      summary: Reject the doctor's waiting licences; the profile stays offline
+      tags: [admin]
+      x-required-permission: providers:verify
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ProviderRejection" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AdminProviderRow" }
+        "403": { $ref: "./_shared/components.yaml#/components/responses/Forbidden" }
+        "404": { $ref: "./_shared/components.yaml#/components/responses/NotFound" }
+        "409": { $ref: "./_shared/components.yaml#/components/responses/Conflict" }
+        "422": { $ref: "./_shared/components.yaml#/components/responses/Unprocessable" }
+  /admin/facilities/{facility_id}/decision:
+    parameters:
+      - { name: facility_id, in: path, required: true, schema: { type: string, pattern: "^[A-Za-z0-9-]{10,36}$" } }
+    post:
+      operationId: decideFacility
+      summary: Approve (verify and publish), reject or ask for changes at any point before verification
+      tags: [admin]
+      x-required-permission: facilities:verify
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AdminFacilityDecision" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AdminFacilityRow" }
+        "403": { $ref: "./_shared/components.yaml#/components/responses/Forbidden" }
+        "404": { $ref: "./_shared/components.yaml#/components/responses/NotFound" }
+        "409": { $ref: "./_shared/components.yaml#/components/responses/Conflict" }
+        "422": { $ref: "./_shared/components.yaml#/components/responses/Unprocessable" }
+  /admin/facilities/{facility_id}/overview:
+    parameters:
+      - { name: facility_id, in: path, required: true, schema: { type: string, pattern: "^[A-Za-z0-9-]{10,36}$" } }
+    get:
+      operationId: getFacilityOverview
+      summary: One business on one page — profile, branches, staff with names, doctors, commission history
+      tags: [admin]
+      x-required-permission: facilities:verify
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AdminFacilityOverview" }
+        "403": { $ref: "./_shared/components.yaml#/components/responses/Forbidden" }
+        "404": { $ref: "./_shared/components.yaml#/components/responses/NotFound" }
   /admin/catalog-imports/template:
     get:
       operationId: downloadCatalogImportTemplate
@@ -1261,6 +1394,116 @@ components:
         decided_at: { type: [string, "null"], format: date-time }
         decision_note: { type: [string, "null"] }
         created_at: { type: string, format: date-time }
+    AdminProviderRow:
+      type: object
+      required: [id, display_name, title, type, specialties, languages, status, verification_status, user_id, licences_submitted, licence_verified, businesses, created_at, needs]
+      properties:
+        id: { type: string }
+        display_name: { type: string }
+        title: { type: [string, "null"] }
+        type: { $ref: "#/components/schemas/ProviderType" }
+        specialties: { type: array, items: { type: string } }
+        languages: { type: array, items: { type: string } }
+        status: { $ref: "#/components/schemas/ProviderStatus" }
+        verification_status: { $ref: "#/components/schemas/VerificationStatus" }
+        user_id: { type: [string, "null"] }
+        licences_submitted: { type: integer }
+        licence_verified: { type: boolean }
+        businesses: { type: array, items: { type: string } }
+        created_at: { type: string, format: date-time }
+        needs: { type: [string, "null"], enum: [review_licence, add_licence, activate, null], description: What blocks the doctor from being live. }
+    AdminFacilityRow:
+      type: object
+      required: [id, name, type, city, status, verification_status, is_test, booking_enabled, branches, staff, doctors, platform_fee_bps, submitted_at, created_at, needs]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        type: { $ref: "#/components/schemas/FacilityType" }
+        city: { type: [string, "null"] }
+        status: { $ref: "#/components/schemas/ProviderStatus" }
+        verification_status: { $ref: "#/components/schemas/VerificationStatus" }
+        is_test: { type: boolean }
+        booking_enabled: { type: boolean }
+        branches: { type: integer }
+        staff: { type: integer }
+        doctors: { type: integer }
+        platform_fee_bps: { type: [integer, "null"] }
+        submitted_at: { type: [string, "null"], format: date-time }
+        created_at: { type: string, format: date-time }
+        needs: { type: [string, "null"], enum: [review, incomplete, changes_requested, null] }
+    ProviderApproval:
+      type: object
+      additionalProperties: false
+      required: [note]
+      properties:
+        note: { type: string, minLength: 3, maxLength: 1000 }
+        licence:
+          type: object
+          additionalProperties: false
+          description: The licence the reviewer checked in the official registry, when none is on file.
+          required: [issuing_authority, number]
+          properties:
+            issuing_authority: { type: string, minLength: 2, maxLength: 64 }
+            number: { type: string, minLength: 2, maxLength: 64 }
+            valid_until: { type: [string, "null"], format: date }
+    ProviderRejection:
+      type: object
+      additionalProperties: false
+      required: [note]
+      properties:
+        note: { type: string, minLength: 3, maxLength: 1000 }
+    AdminFacilityDecision:
+      type: object
+      additionalProperties: false
+      required: [decision, note]
+      properties:
+        decision: { type: string, enum: [approve, reject, request_changes] }
+        note: { type: string, minLength: 3, maxLength: 1000 }
+        fields: { type: array, maxItems: 12, items: { $ref: "#/components/schemas/FacilityField" } }
+    AdminFacilityOverview:
+      type: object
+      required: [facility, row, branches, staff, doctors, pending_invitations, fee_history]
+      properties:
+        facility: { $ref: "#/components/schemas/Facility" }
+        row: { $ref: "#/components/schemas/AdminFacilityRow" }
+        branches: { type: array, items: { $ref: "#/components/schemas/Branch" } }
+        staff:
+          type: array
+          items:
+            type: object
+            required: [user_id, role, full_name, email, username, created_at]
+            properties:
+              user_id: { type: string }
+              role: { $ref: "#/components/schemas/StaffRole" }
+              full_name: { type: [string, "null"] }
+              email: { type: [string, "null"] }
+              username: { type: [string, "null"] }
+              created_at: { type: string, format: date-time }
+        doctors:
+          type: array
+          items:
+            type: object
+            required: [provider_id, display_name, title, status, verification_status, branches, affiliation_status]
+            properties:
+              provider_id: { type: string }
+              display_name: { type: string }
+              title: { type: [string, "null"] }
+              status: { $ref: "#/components/schemas/ProviderStatus" }
+              verification_status: { $ref: "#/components/schemas/VerificationStatus" }
+              branches: { type: array, items: { type: string } }
+              affiliation_status: { type: string }
+        pending_invitations: { type: integer }
+        fee_history:
+          type: array
+          items:
+            type: object
+            required: [old_bps, new_bps, changed_by, note, created_at]
+            properties:
+              old_bps: { type: [integer, "null"] }
+              new_bps: { type: [integer, "null"] }
+              changed_by: { type: string }
+              note: { type: [string, "null"] }
+              created_at: { type: string, format: date-time }
     BusinessPlatformFee:
       type: object
       required: [facility_id, facility_name, type, city, verification_status, is_test, platform_fee_bps, history]

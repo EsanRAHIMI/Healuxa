@@ -193,9 +193,11 @@ export function SubmitButton({
   name,
   value,
   testId,
+  size = "md",
 }: {
   children: ReactNode;
   pendingLabel: string;
+  size?: "sm" | "md";
   variant?: "primary" | "secondary" | "ai" | "special" | "tertiary" | "danger" | "ghost";
   className?: string;
   name?: string;
@@ -204,7 +206,7 @@ export function SubmitButton({
 }) {
   const { pending } = useFormCtx();
   return (
-    <button type="submit" name={name} value={value} className={buttonClass(variant, "md", className)} aria-disabled={pending || undefined} disabled={pending} data-testid={testId}>
+    <button type="submit" name={name} value={value} className={buttonClass(variant, size, className)} aria-disabled={pending || undefined} disabled={pending} data-testid={testId}>
       {pending ? (
         <>
           <span className="size-4 animate-spin rounded-full border-2 border-current border-e-transparent" aria-hidden="true" />
