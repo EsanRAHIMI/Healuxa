@@ -32,7 +32,9 @@ export function CommissionPanel({
     <ul className="space-y-6" data-testid="commission-agreements">
       {agreements.map((a) => {
         const businessBps = a.business_share_bps;
-        const healuxa = Math.round((sample * platformBps) / 10_000);
+        // The business's own rate when the super admin set one, otherwise the platform default.
+        const rateBps = a.platform_fee_bps ?? platformBps;
+        const healuxa = Math.round((sample * rateBps) / 10_000);
         const remainder = sample - healuxa;
         const business = businessBps == null ? null : Math.round((remainder * businessBps) / 10_000);
         const p = a.pending;
@@ -64,7 +66,7 @@ export function CommissionPanel({
             <p className="mt-3 text-sm text-text-muted">
               {t("commission.example", {
                 price: formatMoney(sample, "AED", locale, { trimWholeUnits: true }),
-                healuxa: `${formatMoney(healuxa, "AED", locale, { trimWholeUnits: true })} (${pct(platformBps)})`,
+                healuxa: `${formatMoney(healuxa, "AED", locale, { trimWholeUnits: true })} (${pct(rateBps)})`,
                 business: business == null ? "—" : formatMoney(business, "AED", locale, { trimWholeUnits: true }),
                 doctor: business == null ? "—" : formatMoney(remainder - business, "AED", locale, { trimWholeUnits: true }),
               })}
@@ -109,7 +111,7 @@ export function CommissionPanel({
                     <TextField
                       name="business_share_pct"
                       label={t("commission.businessPct")}
-                      hint={t("commission.businessPctHint", { pct: pct(platformBps) })}
+                      hint={t("commission.businessPctHint", { pct: pct(rateBps) })}
                       inputMode="decimal"
                       required
                       dir="ltr"

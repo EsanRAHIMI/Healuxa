@@ -73,6 +73,7 @@ def facility_schema(facility: Facility, *, private: bool, role: str | None = Non
         submitted_at=facility.submitted_at if private else None,
         review_note=facility.review_note if private else None,
         review_fields=list(facility.review_fields or []) if private else [],
+        platform_fee_bps=facility.platform_fee_bps if private else None,
         private_view=private,
         my_role=role,
     )

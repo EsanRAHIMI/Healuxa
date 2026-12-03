@@ -247,6 +247,8 @@ class Facility(BaseModel):
     submitted_at: datetime | None = None
     review_note: str | None = None
     review_fields: list[str] = Field(default_factory=list)
+    #: Healuxa's commission for this business in basis points, set by the super admin; null = platform default
+    platform_fee_bps: int | None = None
     #: true when the caller sees the private view (facility staff or platform reviewers)
     private_view: bool = False
     #: the caller's role at this facility, if any

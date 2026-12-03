@@ -35,9 +35,10 @@ class Offering:
 class Catalog(Protocol):
     async def get_offering(self, service_id: str) -> Offering | None: ...
 
-    async def agreed_business_share(self, tenant_id: str, facility_id: str, provider_id: str) -> int | None:
-        """The doctor–business agreement's business share (basis points of the remainder after Healuxa's
-        commission), or None when the pair has no accepted agreement."""
+    async def commission_terms(self, tenant_id: str, facility_id: str, provider_id: str) -> tuple[int | None, int | None]:
+        """``(business_share_bps, platform_fee_bps)``: the doctor–business agreement's business share
+        (basis points of the remainder after Healuxa's commission, None without an accepted agreement)
+        and the business's own Healuxa commission rate set by the super admin (None = platform default)."""
         ...
 
 
@@ -81,7 +82,7 @@ class HttpCatalog:
             raise CatalogUnavailable(f"provider-service returned {response.status_code}")
         return offering_from_contract(response.json())
 
-    async def agreed_business_share(self, tenant_id: str, facility_id: str, provider_id: str) -> int | None:
+    async def commission_terms(self, tenant_id: str, facility_id: str, provider_id: str) -> tuple[int | None, int | None]:
         # Commercial terms are not public: read them from provider-service's internal API with a service token.
         try:
             async with httpx.AsyncClient(timeout=self._timeout, transport=self._transport) as client:
@@ -95,8 +96,9 @@ class HttpCatalog:
             raise CatalogUnavailable("provider-service unreachable") from None
         if response.status_code != 200:
             raise CatalogUnavailable(f"provider-service returned {response.status_code} for commissions")
-        share = response.json().get("business_share_bps")
-        return int(share) if share is not None else None
+        body = response.json()
+        share, fee = body.get("business_share_bps"), body.get("platform_fee_bps")
+        return (int(share) if share is not None else None, int(fee) if fee is not None else None)
 
     async def _service_token(self, client: httpx.AsyncClient) -> str:
         now = time.monotonic()

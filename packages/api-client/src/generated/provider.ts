@@ -748,6 +748,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/platform-fees": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Super admin — every business with its Healuxa commission (null = platform default) */
+        get: operations["listPlatformFees"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/facilities/{facility_id}/platform-fee": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                facility_id: string;
+            };
+            cookie?: never;
+        };
+        /** Super admin — a business's Healuxa commission and every change to it */
+        get: operations["getPlatformFee"];
+        /** Super admin — set the business's Healuxa commission (basis points), or null for the platform default; applies to new quotes */
+        put: operations["setPlatformFee"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/catalog-imports/template": {
         parameters: {
             query?: never;
@@ -861,6 +898,26 @@ export interface components {
             /** Format: date-time */
             created_at: string;
         };
+        BusinessPlatformFee: {
+            facility_id: string;
+            facility_name: string;
+            type: components["schemas"]["FacilityType"];
+            city: string | null;
+            verification_status: components["schemas"]["VerificationStatus"];
+            is_test: boolean;
+            /** @description Basis points; null = platform default. */
+            platform_fee_bps: number | null;
+            /** @description Changes, newest first (empty in the list view). */
+            history: {
+                id: string;
+                old_bps: number | null;
+                new_bps: number | null;
+                changed_by: string;
+                note: string | null;
+                /** Format: date-time */
+                created_at: string;
+            }[];
+        };
         CommissionAgreement: {
             facility_id: string;
             facility_name: string;
@@ -872,6 +929,8 @@ export interface components {
             agreed_at: string | null;
             pending: components["schemas"]["CommissionProposal"] | null;
             history: components["schemas"]["CommissionProposal"][];
+            /** @description Healuxa's commission for this business set by the super admin; null = platform default. */
+            platform_fee_bps?: number | null;
             my_sides: ("facility" | "provider")[];
         };
         SchedulingContext: {
@@ -1130,6 +1189,8 @@ export interface components {
             review_note?: string | null;
             /** @description Fields a reviewer asked to correct. */
             review_fields?: components["schemas"]["FacilityField"][];
+            /** @description Healuxa's commission for this business in basis points, set by the super admin (private view only); null = platform default. */
+            platform_fee_bps?: number | null;
             /** @description True when the caller sees the private view (facility staff or platform reviewers). */
             private_view?: boolean;
             /** @description The caller's role at this facility. */
@@ -2974,6 +3035,93 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+        };
+    };
+    listPlatformFees: {
+        parameters: {
+            query?: {
+                /** @description Part of the business name */
+                q?: string;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["BusinessPlatformFee"][];
+                        has_more: boolean;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    getPlatformFee: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                facility_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BusinessPlatformFee"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    setPlatformFee: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                facility_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Basis points; 1000 = 10%. Null = platform default. */
+                    platform_fee_bps: number | null;
+                    note?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BusinessPlatformFee"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Unprocessable"];
         };
     };
     downloadCatalogImportTemplate: {

@@ -76,6 +76,18 @@ def test_agreed_business_share_splits_the_remainder() -> None:
     assert {line.code: line.net_minor for line in solo} == {"professional_fee": 45_000, "platform_fee": 5_000}
 
 
+def test_business_specific_commission_rate() -> None:
+    lines = appointment_lines(50_000, 20_000, "prov", "fac", business_share_bps=3_000, platform_fee_bps=500)
+    nets = {line.code: line.net_minor for line in lines}
+    # 5% for this business: 35.00 to Healuxa; 665.00 left, business 30% = 199.50, doctor 465.50
+    assert nets == {"professional_fee": 46_550, "facility_fee": 19_950, "platform_fee": 3_500}
+    fee_line = next(line for line in lines if line.code == "platform_fee")
+    assert "(5%" in fee_line.description
+    free = appointment_lines(50_000, 20_000, "prov", "fac", platform_fee_bps=0)
+    assert "platform_fee" not in {line.code for line in free}
+    assert sum(line.net_minor for line in free) == 70_000
+
+
 def test_allocate_is_exact_bounded_and_complete() -> None:
     caps = [50_000, 2_500, 20_000, 1_000, 3_500, 175]
     for amount in [1, 7, 333, 38_587, 77_174, 77_175]:

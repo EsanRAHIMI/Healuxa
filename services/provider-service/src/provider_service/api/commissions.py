@@ -17,6 +17,7 @@ router = APIRouter(tags=["commissions"])
 Db = Annotated[AsyncSession, Depends(get_db)]
 Member = Annotated[Principal, Depends(require_permission("providers:onboard"))]
 Service = Annotated[Principal, Depends(require_service)]
+SuperAdmin = Annotated[Principal, Depends(require_permission(commissions.FEE_PERMISSION))]
 Id = Annotated[str, Path(pattern=r"^[A-Za-z0-9-]{10,36}$")]
 
 
@@ -54,6 +55,33 @@ async def agreed_commission(
     facility_id: Annotated[str, Query(max_length=36)],
     provider_id: Annotated[str, Query(max_length=36)],
 ) -> dict:
-    """For payment-service: the accepted business share for a pair, or null."""
+    """For payment-service: the accepted business share for a pair (or null) and the business's own
+    Healuxa commission rate (or null for the platform default)."""
     share, proposal_id = await commissions.agreed_share(db, tenant_id, facility_id, provider_id)
-    return {"business_share_bps": share, "proposal_id": proposal_id}
+    fee = await commissions.business_platform_fee(db, tenant_id, facility_id)
+    return {"business_share_bps": share, "proposal_id": proposal_id, "platform_fee_bps": fee}
+
+
+@router.get("/v1/admin/platform-fees")
+async def list_platform_fees(
+    db: Db,
+    principal: SuperAdmin,
+    q: Annotated[str | None, Query(max_length=100)] = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    offset: Annotated[int, Query(ge=0, le=100000)] = 0,
+) -> dict:
+    """Super admin: every business with its Healuxa commission (null = platform default)."""
+    data, has_more = await commissions.list_platform_fees(db, principal, q=q, limit=limit, offset=offset)
+    return {"data": [d.model_dump() for d in data], "has_more": has_more}
+
+
+@router.get("/v1/admin/facilities/{facility_id}/platform-fee")
+async def get_platform_fee(db: Db, principal: SuperAdmin, facility_id: Id) -> commissions.BusinessPlatformFee:
+    """Super admin: a business's Healuxa commission and every change to it."""
+    return await commissions.get_platform_fee(db, principal, facility_id)
+
+
+@router.put("/v1/admin/facilities/{facility_id}/platform-fee")
+async def set_platform_fee(db: Db, principal: SuperAdmin, facility_id: Id, body: commissions.PlatformFeeInput) -> commissions.BusinessPlatformFee:
+    """Super admin: set the business's Healuxa commission (basis points), or null for the default."""
+    return await commissions.set_platform_fee(db, principal, facility_id, body)

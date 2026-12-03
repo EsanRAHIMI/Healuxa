@@ -2202,5 +2202,25 @@
     "preparationHint": "What the patient should do before the test, in this page's language.",
     "resultInHours": "Result in about {hours} hours",
     "resultInDays": "Result in about {days} days"
+  },
+  "adminFee": {
+    "title": "Healuxa commission",
+    "lead": "Healuxa's commission per business, taken out of each service price. Businesses without their own rate use the default of {pct}. Only the super admin can change it; businesses see their rate in their commissions page.",
+    "search": "Business name",
+    "none": "No businesses found",
+    "colBusiness": "Business",
+    "colRate": "Healuxa rate",
+    "default": "Default ({pct})",
+    "current": "Current rate: {rate}",
+    "setTitle": "Set the rate",
+    "setLead": "Applies to new bookings from now on; existing quotes and completed bookings keep the rate they were priced with.",
+    "ratePct": "Rate (%)",
+    "ratePctHint": "From 0 to 50, e.g. 8 or 12.5. Leave empty and tick the default to remove the business's own rate.",
+    "useDefault": "Use the default ({pct})",
+    "noteHint": "Why the rate changes (kept in the history).",
+    "errPct": "Enter a percentage from 0 to 50, or choose the default.",
+    "saved": "Rate saved. It applies to new bookings.",
+    "history": "History ({count})",
+    "noHistory": "No changes yet. This business uses the rate shown above."
   }
 }

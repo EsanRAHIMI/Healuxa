@@ -63,3 +63,29 @@ export async function decideCommissionAction(_prev: FormState, fd: FormData): Pr
     (locale) => ({ conflict: getT(locale)("commission.alreadyDecided") }),
   );
 }
+
+/** Super admin: Healuxa's commission for one business (percent; "use default" clears it). */
+export async function setPlatformFeeAction(_prev: FormState, fd: FormData): Promise<FormState> {
+  return act(fd, async (locale) => {
+    await actionSession();
+    const t = getT(locale);
+    const facilityId = str(fd, "facility_id");
+    if (!ID.test(facilityId)) return invalid(locale, { fee_pct: "invalid" });
+    // A typed rate wins; an empty field with "use the default" ticked returns to the platform default.
+    const raw = str(fd, "fee_pct").replace(",", ".");
+    const useDefault = raw === "" && fd.get("use_default") === "on";
+    const pct = Number(raw);
+    if (!useDefault && (raw === "" || !Number.isFinite(pct) || pct < 0 || pct > 50)) return invalid(locale, { fee_pct: t("adminFee.errPct") });
+    const note = str(fd, "note");
+    if (note.length < 3 || note.length > 1000) return invalid(locale, { note: t("admin.errNote") });
+    const api = await userApi();
+    await unwrap(
+      api.provider.PUT("/admin/facilities/{facility_id}/platform-fee", {
+        params: { path: { facility_id: facilityId } },
+        body: { platform_fee_bps: useDefault ? null : Math.round(pct * 100), note },
+      }),
+    );
+    refresh();
+    return t("adminFee.saved");
+  });
+}
