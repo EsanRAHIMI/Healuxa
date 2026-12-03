@@ -322,6 +322,99 @@ export interface paths {
         patch: operations["updateFacility"];
         trace?: never;
     };
+    "/facilities/{facility_id}/submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                facility_id: components["parameters"]["FacilityId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send a draft (or a facility with requested changes) for review; a 422 lists every missing field */
+        post: operations["submitFacility"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/facilities/{facility_id}/invitations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                facility_id: components["parameters"]["FacilityId"];
+            };
+            cookie?: never;
+        };
+        /** Invitations to this facility (facility admins) */
+        get: operations["listFacilityInvitations"];
+        put?: never;
+        /** Invite an e-mail to a staff role; the response carries the acceptance token once */
+        post: operations["inviteToFacility"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/facilities/{facility_id}/invitations/{invitation_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                facility_id: components["parameters"]["FacilityId"];
+                invitation_id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Revoke a pending invitation */
+        delete: operations["revokeFacilityInvitation"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/facility-invitations/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** What an invitation link offers (facility, e-mail, role, status) before accepting */
+        post: operations["previewFacilityInvitation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/facility-invitations/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Join the facility with the invited role as the signed-in account */
+        post: operations["acceptFacilityInvitation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/facilities/{facility_id}/review": {
         parameters: {
             query?: never;
@@ -333,7 +426,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Verify or reject the facility license, activating or rejecting it (staff only) */
+        /** Verify, reject or request changes on named fields of a facility under review (staff only) */
         post: operations["reviewFacility"];
         delete?: never;
         options?: never;
@@ -789,7 +882,7 @@ export interface components {
         /** @enum {string} */
         ProviderStatus: "pending" | "active" | "suspended" | "offboarded";
         /** @enum {string} */
-        VerificationStatus: "unverified" | "under_review" | "verified" | "rejected";
+        VerificationStatus: "unverified" | "draft" | "under_review" | "changes_requested" | "verified" | "rejected";
         /** @description Text keyed by BCP 47 language tag (en, ar, fa, fr, de). */
         LocalizedText: {
             [key: string]: string;
@@ -902,7 +995,7 @@ export interface components {
             note?: string;
         };
         /** @enum {string} */
-        FacilityType: "clinic" | "hospital" | "medical_center" | "day_surgery" | "diagnostic_center" | "pharmacy" | "wellness_center";
+        FacilityType: "clinic" | "hospital" | "laboratory" | "medical_center" | "day_surgery" | "diagnostic_center" | "pharmacy" | "wellness_center";
         Facility: {
             /** @description Owner/staff view only. */
             readonly content_license_version?: string | null;
@@ -916,27 +1009,57 @@ export interface components {
             name: string;
             description?: components["schemas"]["LocalizedText"];
             /** @description Returned to facility staff and platform staff only. */
-            license_authority?: string;
+            license_authority?: string | null;
             /** @description Returned to facility staff and platform staff only. */
-            license_number?: string;
+            license_number?: string | null;
             website?: string | null;
             phone?: string | null;
+            /** @description Public contact e-mail shown on the profile. */
+            public_email?: string | null;
+            city?: string | null;
             /** @enum {string} */
             status: "pending" | "active" | "suspended" | "offboarded";
             verification_status: components["schemas"]["VerificationStatus"];
+            /** @description Bookings are on (only once verified; never for test facilities). */
+            booking_enabled?: boolean;
             created_at?: components["schemas"]["Timestamp"];
+            /** @description Responsible person's e-mail. Facility and platform staff only. */
+            contact_email?: string | null;
+            /** @description Test profile: never public, bookable or announced. Staff view only. */
+            is_test?: boolean;
+            /**
+             * Format: date-time
+             * @description Staff view only.
+             */
+            submitted_at?: string | null;
+            /** @description Staff view only. */
+            review_note?: string | null;
+            /** @description Fields a reviewer asked to correct. */
+            review_fields?: components["schemas"]["FacilityField"][];
+            /** @description True when the caller sees the private view (facility staff or platform reviewers). */
+            private_view?: boolean;
+            /** @description The caller's role at this facility. */
+            my_role?: components["schemas"]["StaffRole"] | null;
         };
+        /** @enum {string} */
+        FacilityField: "name" | "type" | "city" | "description" | "contact_email" | "public_email" | "phone" | "website" | "license_authority" | "license_number" | "accept_content_license" | "branches";
+        /** @description Create a facility. Type, name, city and contact e-mail save a private draft. Sending the licence and accept_content_license too submits it for review at once. */
         FacilityInput: {
             /**
-             * @description Content Rights: the owner confirms they hold the rights to this information and grants Healuxa a licence to publish it. Required; recorded with licence version and timestamp.
+             * @description Content Rights: the owner confirms they hold the rights to this information and grants Healuxa a licence to publish it. Recorded with licence version and timestamp; required to submit.
              * @constant
              */
-            accept_content_license: true;
+            accept_content_license?: true;
             type: components["schemas"]["FacilityType"];
             name: string;
+            city?: string;
+            contact_email?: string;
+            public_email?: string;
+            /** @default false */
+            is_test: boolean;
             description?: components["schemas"]["LocalizedText"];
-            license_authority: string;
-            license_number: string;
+            license_authority?: string;
+            license_number?: string;
             website?: string;
             phone?: string;
         };
@@ -947,9 +1070,62 @@ export interface components {
              */
             accept_content_license?: true;
             name?: string;
+            city?: string;
             description?: components["schemas"]["LocalizedText"];
             website?: string;
             phone?: string;
+            contact_email?: string;
+            public_email?: string;
+            /** @description Until verified. */
+            license_authority?: string;
+            /** @description Until verified. */
+            license_number?: string;
+            /** @description Only once verified; never for test facilities. */
+            booking_enabled?: boolean;
+        };
+        FacilitySubmit: {
+            /** @constant */
+            accept_content_license: true;
+            license_authority?: string;
+            license_number?: string;
+        };
+        FacilityReviewDecision: {
+            /** @enum {string} */
+            decision: "verify" | "reject" | "request_changes";
+            /** @description Required when rejecting or requesting changes. */
+            note?: string;
+            /** @description Required for request_changes. */
+            fields?: components["schemas"]["FacilityField"][];
+        };
+        InvitationInput: {
+            email: string;
+            role: components["schemas"]["StaffRole"];
+        };
+        Invitation: {
+            id: components["schemas"]["Id"];
+            facility_id: components["schemas"]["Id"];
+            email: string;
+            role: components["schemas"]["StaffRole"];
+            /** @enum {string} */
+            status: "pending" | "accepted" | "revoked";
+            created_at: components["schemas"]["Timestamp"];
+            expires_at: components["schemas"]["Timestamp"];
+            /** Format: date-time */
+            accepted_at?: string | null;
+            /** @description Only in the response that creates the invitation. */
+            token?: string | null;
+        };
+        InvitationToken: {
+            token: string;
+        };
+        InvitationPreview: {
+            facility_id: components["schemas"]["Id"];
+            facility_name: string;
+            facility_type: components["schemas"]["FacilityType"];
+            email: string;
+            role: components["schemas"]["StaffRole"];
+            /** @enum {string} */
+            status: "pending" | "accepted" | "revoked" | "expired";
         };
         Branch: {
             id: components["schemas"]["Id"];
@@ -1946,6 +2122,160 @@ export interface operations {
             404: components["responses"]["NotFound"];
         };
     };
+    submitFacility: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                facility_id: components["parameters"]["FacilityId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FacilitySubmit"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Facility"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    listFacilityInvitations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                facility_id: components["parameters"]["FacilityId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Invitation"][];
+                    };
+                };
+            };
+        };
+    };
+    inviteToFacility: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                facility_id: components["parameters"]["FacilityId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvitationInput"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Invitation"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    revokeFacilityInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                facility_id: components["parameters"]["FacilityId"];
+                invitation_id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Revoked */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    previewFacilityInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvitationToken"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvitationPreview"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    acceptFacilityInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvitationToken"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffMember"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
     reviewFacility: {
         parameters: {
             query?: never;
@@ -1957,7 +2287,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ReviewDecision"];
+                "application/json": components["schemas"]["FacilityReviewDecision"];
             };
         };
         responses: {

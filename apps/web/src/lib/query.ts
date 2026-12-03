@@ -20,6 +20,6 @@ export function parseNear(value: string | undefined): string | undefined {
 }
 
 export const PROVIDER_TYPES = ["doctor", "clinic", "therapist", "trainer", "nutritionist", "pharmacy", "brand", "home_visit"] as const;
-export const FACILITY_TYPES = ["clinic", "hospital", "medical_center", "day_surgery", "diagnostic_center", "pharmacy", "wellness_center"] as const;
+export const FACILITY_TYPES = ["clinic", "hospital", "laboratory", "medical_center", "day_surgery", "diagnostic_center", "pharmacy", "wellness_center"] as const;
 /** Language filter choices (codes stored by provider-service, lowercase BCP 47). */
 export const LANGUAGE_CODES = ["en", "ar", "fa", "fr", "de", "ru", "hi", "ur", "tl", "zh"] as const;

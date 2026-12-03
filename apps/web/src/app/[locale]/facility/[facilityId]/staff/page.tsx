@@ -1,7 +1,7 @@
 import { unwrap } from "@healuxa/api-client";
 import { formatDate } from "@healuxa/i18n";
 
-import { addStaffAction, removeStaffAction } from "@/actions/facility";
+import { inviteStaffAction, removeStaffAction, revokeInvitationAction } from "@/actions/facility";
 import { ServiceError, settle } from "@/components/domain/ServiceError";
 import { ConfirmButton } from "@/components/forms/ConfirmButton";
 import { SelectField, SubmitButton, TextField } from "@/components/forms/fields";
@@ -17,7 +17,11 @@ export default async function StaffPage({ params }: { params: Promise<{ locale: 
   const t = getT(locale);
   const session = await getSession();
   const api = await userApi();
-  const staff = await settle(() => unwrap(api.provider.GET("/facilities/{facility_id}/staff", { params: { path: { facility_id: facilityId } } })));
+  const [staff, invitations] = await Promise.all([
+    settle(() => unwrap(api.provider.GET("/facilities/{facility_id}/staff", { params: { path: { facility_id: facilityId } } }))),
+    unwrap(api.provider.GET("/facilities/{facility_id}/invitations", { params: { path: { facility_id: facilityId } } })).then((r) => r.data).catch(() => []),
+  ]);
+  const pending = invitations.filter((i) => i.status === "pending");
   if (!staff.ok) return <ServiceError error={staff.error} locale={locale} />;
   const admins = staff.value.data.filter((s) => s.role === "facility_admin").length;
   return (
@@ -52,18 +56,45 @@ export default async function StaffPage({ params }: { params: Promise<{ locale: 
           })}
         </ul>
       </Section>
-      <Section title={t("fp.addStaff")} id="add">
+      <Section title={t("biz.inviteTitle")} description={t("biz.inviteLead")} id="invite">
         <Card className="max-w-3xl">
-          <Form action={addStaffAction} locale={locale} label={t("fp.addStaff")} hidden={{ facility_id: facilityId }} resetOnSuccess>
+          <Form action={inviteStaffAction} locale={locale} label={t("biz.inviteTitle")} hidden={{ facility_id: facilityId }} resetOnSuccess testId="invite-form">
             <div className="grid gap-5 sm:grid-cols-2">
-              <TextField name="user_id" label={t("fp.userId")} hint={t("fp.userIdHint")} required requiredLabel={t("common.required")} dir="ltr" />
-              <SelectField name="role" label={t("fp.role")} required requiredLabel={t("common.required")} options={(["facility_admin", "scheduler", "billing"] as const).map((r) => ({ value: r, label: t(`enums.staffRole.${r}`) }))} />
+              <TextField name="email" type="email" label={t("biz.inviteEmail")} required requiredLabel={t("common.required")} dir="ltr" maxLength={320} />
+              <SelectField
+                name="role"
+                label={t("fp.role")}
+                required
+                requiredLabel={t("common.required")}
+                options={(["facility_admin", "scheduler", "billing"] as const).map((r) => ({ value: r, label: `${t(`enums.staffRole.${r}`)} — ${t(`biz.roleHint_${r}`)}` }))}
+              />
             </div>
             <div className="mt-6">
-              <SubmitButton pendingLabel={t("common.saving")}>{t("fp.addStaff")}</SubmitButton>
+              <SubmitButton pendingLabel={t("common.saving")}>{t("biz.sendInvite")}</SubmitButton>
             </div>
           </Form>
         </Card>
+        {pending.length ? (
+          <ul className="mt-6 max-w-3xl space-y-3" data-testid="pending-invitations">
+            {pending.map((i) => (
+              <Card as="li" key={i.id} className="flex flex-wrap items-center justify-between gap-3 py-3 md:py-3">
+                <div>
+                  <p className="font-medium" dir="ltr">
+                    {i.email}
+                  </p>
+                  <p className="text-sm text-text-muted">
+                    {t(`enums.staffRole.${i.role}`)} · {t("biz.invitePending", { date: formatDate(i.expires_at, locale) })}
+                  </p>
+                </div>
+                <Form action={revokeInvitationAction} locale={locale} hidden={{ facility_id: facilityId, invitation_id: i.id }} label={t("biz.revoke")}>
+                  <SubmitButton variant="ghost" pendingLabel={t("common.saving")}>
+                    {t("biz.revoke")}
+                  </SubmitButton>
+                </Form>
+              </Card>
+            ))}
+          </ul>
+        ) : null}
       </Section>
     </>
   );

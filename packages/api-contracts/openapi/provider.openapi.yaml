@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Healuxa Provider Service API
-  version: 3.7.0
+  version: 3.8.0
   description: >
     Provider & Catalog Open Host Service. Owns typed providers, their professional credentials and
     verification, facilities (clinics/hospitals) and branches, provider–facility affiliations, the
@@ -494,19 +494,126 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Facility" }
         "404": { $ref: "./_shared/components.yaml#/components/responses/NotFound" }
+  /facilities/{facility_id}/submit:
+    parameters:
+      - $ref: "#/components/parameters/FacilityId"
+    post:
+      operationId: submitFacility
+      summary: Send a draft (or a facility with requested changes) for review; a 422 lists every missing field
+      tags: [facilities]
+      x-required-permission: facilities:onboard
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/FacilitySubmit" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Facility" }
+        "403": { $ref: "./_shared/components.yaml#/components/responses/Forbidden" }
+        "409": { $ref: "./_shared/components.yaml#/components/responses/Conflict" }
+        "422": { $ref: "./_shared/components.yaml#/components/responses/Unprocessable" }
+  /facilities/{facility_id}/invitations:
+    parameters:
+      - $ref: "#/components/parameters/FacilityId"
+    get:
+      operationId: listFacilityInvitations
+      summary: Invitations to this facility (facility admins)
+      tags: [facilities]
+      x-required-permission: facilities:onboard
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { type: array, items: { $ref: "#/components/schemas/Invitation" } }
+    post:
+      operationId: inviteToFacility
+      summary: Invite an e-mail to a staff role; the response carries the acceptance token once
+      tags: [facilities]
+      x-required-permission: facilities:onboard
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/InvitationInput" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Invitation" }
+        "403": { $ref: "./_shared/components.yaml#/components/responses/Forbidden" }
+        "409": { $ref: "./_shared/components.yaml#/components/responses/Conflict" }
+  /facilities/{facility_id}/invitations/{invitation_id}:
+    parameters:
+      - $ref: "#/components/parameters/FacilityId"
+      - { name: invitation_id, in: path, required: true, schema: { $ref: "./_shared/components.yaml#/components/schemas/Id" } }
+    delete:
+      operationId: revokeFacilityInvitation
+      summary: Revoke a pending invitation
+      tags: [facilities]
+      x-required-permission: facilities:onboard
+      responses:
+        "204": { description: Revoked }
+        "404": { $ref: "./_shared/components.yaml#/components/responses/NotFound" }
+  /facility-invitations/preview:
+    post:
+      operationId: previewFacilityInvitation
+      summary: What an invitation link offers (facility, e-mail, role, status) before accepting
+      tags: [facilities]
+      x-required-permission: facilities:onboard
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/InvitationToken" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/InvitationPreview" }
+        "404": { $ref: "./_shared/components.yaml#/components/responses/NotFound" }
+  /facility-invitations/accept:
+    post:
+      operationId: acceptFacilityInvitation
+      summary: Join the facility with the invited role as the signed-in account
+      tags: [facilities]
+      x-required-permission: facilities:onboard
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/InvitationToken" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StaffMember" }
+        "404": { $ref: "./_shared/components.yaml#/components/responses/NotFound" }
+        "409": { $ref: "./_shared/components.yaml#/components/responses/Conflict" }
   /facilities/{facility_id}/review:
     parameters:
       - $ref: "#/components/parameters/FacilityId"
     post:
       operationId: reviewFacility
-      summary: Verify or reject the facility license, activating or rejecting it (staff only)
+      summary: Verify, reject or request changes on named fields of a facility under review (staff only)
       tags: [facilities]
       x-required-permission: facilities:verify
       requestBody:
         required: true
         content:
           application/json:
-            schema: { $ref: "#/components/schemas/ReviewDecision" }
+            schema: { $ref: "#/components/schemas/FacilityReviewDecision" }
       responses:
         "200":
           description: OK
@@ -1143,7 +1250,7 @@ components:
       enum: [pending, active, suspended, offboarded]
     VerificationStatus:
       type: string
-      enum: [unverified, under_review, verified, rejected]
+      enum: [unverified, draft, under_review, changes_requested, verified, rejected]
     LocalizedText:
       type: object
       description: Text keyed by BCP 47 language tag (en, ar, fa, fr, de).
@@ -1263,7 +1370,7 @@ components:
         note: { type: string, maxLength: 1000, description: "Required when rejecting." }
     FacilityType:
       type: string
-      enum: [clinic, hospital, medical_center, day_surgery, diagnostic_center, pharmacy, wellness_center]
+      enum: [clinic, hospital, laboratory, medical_center, day_surgery, diagnostic_center, pharmacy, wellness_center]
     Facility:
       type: object
       required: [id, type, name, status, verification_status]
@@ -1274,26 +1381,46 @@ components:
         type: { $ref: "#/components/schemas/FacilityType" }
         name: { type: string }
         description: { $ref: "#/components/schemas/LocalizedText" }
-        license_authority: { type: string, description: "Returned to facility staff and platform staff only." }
-        license_number: { type: string, description: "Returned to facility staff and platform staff only." }
+        license_authority: { type: [string, "null"], description: "Returned to facility staff and platform staff only." }
+        license_number: { type: [string, "null"], description: "Returned to facility staff and platform staff only." }
         website: { type: [string, "null"] }
         phone: { type: [string, "null"] }
+        public_email: { type: [string, "null"], description: Public contact e-mail shown on the profile. }
+        city: { type: [string, "null"] }
         status: { type: string, enum: [pending, active, suspended, offboarded] }
         verification_status: { $ref: "#/components/schemas/VerificationStatus" }
+        booking_enabled: { type: boolean, description: Bookings are on (only once verified; never for test facilities). }
         created_at: { $ref: "./_shared/components.yaml#/components/schemas/Timestamp" }
+        contact_email: { type: [string, "null"], description: "Responsible person's e-mail. Facility and platform staff only." }
+        is_test: { type: boolean, description: "Test profile: never public, bookable or announced. Staff view only." }
+        submitted_at: { type: [string, "null"], format: date-time, description: Staff view only. }
+        review_note: { type: [string, "null"], description: Staff view only. }
+        review_fields: { type: array, items: { $ref: "#/components/schemas/FacilityField" }, description: Fields a reviewer asked to correct. }
+        private_view: { type: boolean, description: True when the caller sees the private view (facility staff or platform reviewers). }
+        my_role: { oneOf: [{ $ref: "#/components/schemas/StaffRole" }, { type: "null" }], description: The caller's role at this facility. }
+    FacilityField:
+      type: string
+      enum: [name, type, city, description, contact_email, public_email, phone, website, license_authority, license_number, accept_content_license, branches]
     FacilityInput:
       type: object
       additionalProperties: false
-      required: [accept_content_license, type, name, license_authority, license_number]
+      required: [type, name]
+      description: >
+        Create a facility. Type, name, city and contact e-mail save a private draft. Sending the licence
+        and accept_content_license too submits it for review at once.
       properties:
         accept_content_license:
           type: boolean
           const: true
           description: >
             Content Rights: the owner confirms they hold the rights to this information and grants Healuxa
-            a licence to publish it. Required; recorded with licence version and timestamp.
+            a licence to publish it. Recorded with licence version and timestamp; required to submit.
         type: { $ref: "#/components/schemas/FacilityType" }
         name: { type: string, minLength: 2, maxLength: 200 }
+        city: { type: string, minLength: 2, maxLength: 100 }
+        contact_email: { type: string, maxLength: 320 }
+        public_email: { type: string, maxLength: 320 }
+        is_test: { type: boolean, default: false }
         description: { $ref: "#/components/schemas/LocalizedText" }
         license_authority: { type: string, minLength: 2, maxLength: 64 }
         license_number: { type: string, minLength: 2, maxLength: 64 }
@@ -1308,9 +1435,67 @@ components:
           const: true
           description: (Re-)accept the current content publication licence.
         name: { type: string, minLength: 2, maxLength: 200 }
+        city: { type: string, maxLength: 100 }
         description: { $ref: "#/components/schemas/LocalizedText" }
         website: { type: string, maxLength: 300 }
         phone: { type: string, maxLength: 32 }
+        contact_email: { type: string, maxLength: 320 }
+        public_email: { type: string, maxLength: 320 }
+        license_authority: { type: string, minLength: 2, maxLength: 64, description: Until verified. }
+        license_number: { type: string, minLength: 2, maxLength: 64, description: Until verified. }
+        booking_enabled: { type: boolean, description: Only once verified; never for test facilities. }
+    FacilitySubmit:
+      type: object
+      additionalProperties: false
+      required: [accept_content_license]
+      properties:
+        accept_content_license: { type: boolean, const: true }
+        license_authority: { type: string, minLength: 2, maxLength: 64 }
+        license_number: { type: string, minLength: 2, maxLength: 64 }
+    FacilityReviewDecision:
+      type: object
+      additionalProperties: false
+      required: [decision]
+      properties:
+        decision: { type: string, enum: [verify, reject, request_changes] }
+        note: { type: string, maxLength: 1000, description: Required when rejecting or requesting changes. }
+        fields: { type: array, maxItems: 12, items: { $ref: "#/components/schemas/FacilityField" }, description: Required for request_changes. }
+    InvitationInput:
+      type: object
+      additionalProperties: false
+      required: [email, role]
+      properties:
+        email: { type: string, maxLength: 320 }
+        role: { $ref: "#/components/schemas/StaffRole" }
+    Invitation:
+      type: object
+      required: [id, facility_id, email, role, status, created_at, expires_at]
+      properties:
+        id: { $ref: "./_shared/components.yaml#/components/schemas/Id" }
+        facility_id: { $ref: "./_shared/components.yaml#/components/schemas/Id" }
+        email: { type: string }
+        role: { $ref: "#/components/schemas/StaffRole" }
+        status: { type: string, enum: [pending, accepted, revoked] }
+        created_at: { $ref: "./_shared/components.yaml#/components/schemas/Timestamp" }
+        expires_at: { $ref: "./_shared/components.yaml#/components/schemas/Timestamp" }
+        accepted_at: { type: [string, "null"], format: date-time }
+        token: { type: [string, "null"], description: Only in the response that creates the invitation. }
+    InvitationToken:
+      type: object
+      additionalProperties: false
+      required: [token]
+      properties:
+        token: { type: string, minLength: 20, maxLength: 128, pattern: "^[A-Za-z0-9_-]+$" }
+    InvitationPreview:
+      type: object
+      required: [facility_id, facility_name, facility_type, email, role, status]
+      properties:
+        facility_id: { $ref: "./_shared/components.yaml#/components/schemas/Id" }
+        facility_name: { type: string }
+        facility_type: { $ref: "#/components/schemas/FacilityType" }
+        email: { type: string }
+        role: { $ref: "#/components/schemas/StaffRole" }
+        status: { type: string, enum: [pending, accepted, revoked, expired] }
     Branch:
       type: object
       required: [id, facility_id, name, city, country, timezone]

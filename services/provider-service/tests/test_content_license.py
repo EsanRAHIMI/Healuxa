@@ -12,8 +12,12 @@ async def test_create_requires_content_license(client: AsyncClient) -> None:
     assert (await client.post("/v1/providers", json=body, headers=user(new_user()))).status_code == 422
     rejected = {**PROVIDER_BODY, "accept_content_license": False}
     assert (await client.post("/v1/providers", json=rejected, headers=user(new_user()))).status_code == 422
+    # A facility without the licence is saved as a private draft; submitting it needs the licence.
     fac = {k: v for k, v in FACILITY_BODY.items() if k != "accept_content_license"}
-    assert (await client.post("/v1/facilities", json=fac, headers=user(new_user()))).status_code == 422
+    owner = new_user()
+    draft = await ok(await client.post("/v1/facilities", json=fac, headers=user(owner)), 201)
+    assert draft["verification_status"] == "draft" and draft["content_license_accepted_at"] is None
+    assert (await client.post(f"/v1/facilities/{draft['id']}/submit", json={}, headers=user(owner))).status_code == 422
 
 
 async def test_acceptance_is_recorded_privately(client: AsyncClient) -> None:

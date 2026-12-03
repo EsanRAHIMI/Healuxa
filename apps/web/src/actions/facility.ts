@@ -1,12 +1,13 @@
 "use server";
 
-import { idempotencyHeader, unwrap, type FacilityType, type StaffRole, type TimeWindow } from "@healuxa/api-client";
+import { idempotencyHeader, isApiError, unwrap, type FacilityType, type StaffRole, type TimeWindow } from "@healuxa/api-client";
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { act, actionSession, invalid } from "@/lib/actions";
 import { userApi } from "@/lib/api";
 import { optNumber, optStr, str, type FormState } from "@/lib/forms";
+import { env } from "@/lib/env";
 import { getT } from "@/lib/i18n";
 import { FACILITY_TYPES } from "@/lib/query";
 import { forgetFacility, rememberFacility } from "@/lib/remembered";
@@ -23,6 +24,9 @@ function descriptionFrom(fd: FormData): Record<string, string> {
   return out;
 }
 
+const EMAIL = /^[^@\s]{1,64}@[^@\s]{1,255}\.[^@\s]{2,}$/;
+
+/** Step 1: save a private draft with only type, name, city and the responsible person's e-mail. */
 export async function registerFacilityAction(_prev: FormState, fd: FormData): Promise<FormState> {
   let target = "";
   const state = await act(fd, async (locale) => {
@@ -32,31 +36,112 @@ export async function registerFacilityAction(_prev: FormState, fd: FormData): Pr
     const type = str(fd, "type");
     if (!FACILITY_TYPES.includes(type as FacilityType)) errors.type = t("fp.errType");
     if (str(fd, "name").length < 2) errors.name = t("fp.errName");
-    if (str(fd, "license_authority").length < 2) errors.license_authority = t("pp.errAuthority");
-    if (str(fd, "license_number").length < 2) errors.license_number = t("pp.errNumber");
-    if (fd.get("accept_content_license") !== "on") errors.accept_content_license = t("legal.contentLicense.required");
-    const website = optStr(fd, "website");
-    if (website && !/^https:\/\/[^\s]+\.[^\s]+$/.test(website)) errors.website = t("fp.errWebsite");
+    if (str(fd, "city").length < 2) errors.city = t("biz.errCity");
+    const contact = str(fd, "contact_email").toLowerCase();
+    if (!EMAIL.test(contact)) errors.contact_email = t("biz.errEmail");
     if (Object.keys(errors).length) return invalid(locale, errors);
     const api = await userApi();
     const facility = await unwrap(
       api.provider.POST("/facilities", {
         params: { header: idempotencyHeader(str(fd, "idempotency_key") || undefined) },
-        body: {
-          accept_content_license: true,
-          type: type as FacilityType,
-          name: str(fd, "name"),
-          license_authority: str(fd, "license_authority"),
-          license_number: str(fd, "license_number"),
-          description: descriptionFrom(fd),
-          ...(website ? { website } : {}),
-          ...(optStr(fd, "phone") ? { phone: str(fd, "phone") } : {}),
-        },
+        body: { type: type as FacilityType, name: str(fd, "name"), city: str(fd, "city"), contact_email: contact, is_test: fd.get("is_test") === "on" },
       }),
     );
     await rememberFacility(facility.id);
-    target = `/${locale}/facility/${facility.id}?registered=1`;
-  }, (locale) => ({ conflict: getT(locale)("fp.licenceTaken") }));
+    target = `/${locale}/facility/${facility.id}?created=1`;
+  });
+  if (state.ok && target) redirect(target);
+  return state;
+}
+
+/** Step 3: send for review with the licence and the publishing consent; missing fields come back per field. */
+export async function submitFacilityAction(_prev: FormState, fd: FormData): Promise<FormState> {
+  return act(fd, async (locale) => {
+    await actionSession();
+    const t = getT(locale);
+    if (fd.get("accept_content_license") !== "on") return invalid(locale, { accept_content_license: t("legal.contentLicense.required") });
+    const authority = str(fd, "license_authority");
+    const number = str(fd, "license_number");
+    const api = await userApi();
+    try {
+      await unwrap(
+        api.provider.POST("/facilities/{facility_id}/submit", {
+          params: { path: { facility_id: str(fd, "facility_id") } },
+          body: { accept_content_license: true, ...(authority ? { license_authority: authority } : {}), ...(number ? { license_number: number } : {}) },
+        }),
+      );
+    } catch (error) {
+      // List every missing item by name (some, like branches, are not fields of this form).
+      if (isApiError(error) && error.status === 422 && error.fieldErrors.length) {
+        const names = error.fieldErrors.map((e) => t(`biz.field_${e.field}`));
+        const fieldErrors = Object.fromEntries(error.fieldErrors.map((e) => [e.field, t("biz.fieldRequired")]));
+        return { ok: false, message: t("biz.missing"), detail: names.join("، "), fieldErrors, at: Date.now() };
+      }
+      throw error;
+    }
+    refresh();
+    return t("biz.submitted");
+  }, (locale) => ({ unprocessable: getT(locale)("biz.missing"), conflict: getT(locale)("fp.licenceTaken") }));
+}
+
+/** Step 4: take bookings (only once verified and published). */
+export async function setBookingAction(_prev: FormState, fd: FormData): Promise<FormState> {
+  return act(fd, async (locale) => {
+    await actionSession();
+    const t = getT(locale);
+    const on = str(fd, "booking_enabled") === "on";
+    const api = await userApi();
+    await unwrap(api.provider.PATCH("/facilities/{facility_id}", { params: { path: { facility_id: str(fd, "facility_id") } }, body: { booking_enabled: on } }));
+    refresh();
+    return t(on ? "biz.bookingOn" : "biz.bookingOff");
+  }, (locale) => ({ unprocessable: getT(locale)("biz.bookingNotYet") }));
+}
+
+export async function inviteStaffAction(_prev: FormState, fd: FormData): Promise<FormState> {
+  return act(fd, async (locale) => {
+    await actionSession();
+    const t = getT(locale);
+    const email = str(fd, "email").toLowerCase();
+    const role = str(fd, "role") as StaffRole;
+    const errors: Record<string, string> = {};
+    if (!EMAIL.test(email)) errors.email = t("biz.errEmail");
+    if (!["facility_admin", "scheduler", "billing"].includes(role)) errors.role = t("fp.errRole");
+    if (Object.keys(errors).length) return invalid(locale, errors);
+    const api = await userApi();
+    const inv = await unwrap(
+      api.provider.POST("/facilities/{facility_id}/invitations", { params: { path: { facility_id: str(fd, "facility_id") } }, body: { email, role } }),
+    );
+    refresh();
+    const link = `${env.siteUrl}/${locale}/facility/invite/${inv.token ?? ""}`;
+    return { ok: true, message: t("biz.inviteCreated", { email }), detail: link, at: Date.now() };
+  }, (locale) => ({ conflict: getT(locale)("biz.inviteExists") }));
+}
+
+export async function revokeInvitationAction(_prev: FormState, fd: FormData): Promise<FormState> {
+  return act(fd, async (locale) => {
+    await actionSession();
+    const api = await userApi();
+    await unwrap(
+      api.provider.DELETE("/facilities/{facility_id}/invitations/{invitation_id}", {
+        params: { path: { facility_id: str(fd, "facility_id"), invitation_id: str(fd, "invitation_id") } },
+      }),
+    );
+    refresh();
+    return getT(locale)("biz.inviteRevoked");
+  });
+}
+
+export async function acceptInvitationAction(_prev: FormState, fd: FormData): Promise<FormState> {
+  let target = "";
+  const state = await act(fd, async (locale) => {
+    await actionSession();
+    const token = str(fd, "token");
+    if (!/^[A-Za-z0-9_-]{20,128}$/.test(token)) return invalid(locale, { token: "invalid" });
+    const api = await userApi();
+    const member = await unwrap(api.provider.POST("/facility-invitations/accept", { body: { token } }));
+    await rememberFacility(member.facility_id);
+    target = `/${locale}/facility/${member.facility_id}?joined=1`;
+  }, (locale) => ({ conflict: getT(locale)("biz.inviteInvalid"), not_found: getT(locale)("biz.inviteInvalid") }));
   if (state.ok && target) redirect(target);
   return state;
 }
@@ -91,11 +176,22 @@ export async function updateFacilityAction(_prev: FormState, fd: FormData): Prom
     if (str(fd, "name").length < 2) return invalid(locale, { name: t("fp.errName") });
     const website = str(fd, "website");
     if (website && !/^https:\/\/[^\s]+\.[^\s]+$/.test(website)) return invalid(locale, { website: t("fp.errWebsite") });
+    for (const f of ["contact_email", "public_email"]) if (str(fd, f) && !EMAIL.test(str(fd, f))) return invalid(locale, { [f]: t("biz.errEmail") });
     const api = await userApi();
     await unwrap(
       api.provider.PATCH("/facilities/{facility_id}", {
         params: { path: { facility_id: str(fd, "facility_id") } },
-        body: { name: str(fd, "name"), description: descriptionFrom(fd), website, phone: str(fd, "phone") },
+        body: {
+          name: str(fd, "name"),
+          description: descriptionFrom(fd),
+          website,
+          phone: str(fd, "phone"),
+          ...(str(fd, "city") ? { city: str(fd, "city") } : {}),
+          ...(EMAIL.test(str(fd, "contact_email")) ? { contact_email: str(fd, "contact_email") } : {}),
+          ...(EMAIL.test(str(fd, "public_email")) ? { public_email: str(fd, "public_email") } : {}),
+          ...(str(fd, "license_authority").length >= 2 ? { license_authority: str(fd, "license_authority") } : {}),
+          ...(str(fd, "license_number").length >= 2 ? { license_number: str(fd, "license_number") } : {}),
+        },
       }),
     );
     refresh();

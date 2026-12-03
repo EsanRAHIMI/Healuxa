@@ -2,6 +2,11 @@
 
 from __future__ import annotations
 
+import hashlib
+import secrets
+from datetime import timedelta
+
+from healuxa_py_common.errors import ApiError
 from healuxa_py_common.middleware.auth import Principal
 from sqlalchemy import and_, delete, func, or_, select
 from sqlalchemy.exc import IntegrityError
@@ -18,26 +23,33 @@ from provider_service.domain.access import (
     is_facility_staff,
     not_found,
     require_facility_role,
+    unprocessable,
 )
 from provider_service.domain.pagination import decode_cursor, encode_cursor
 from provider_service.domain.providers import utcnow
 from provider_service.domain.schemas import from_minutes, to_minutes
 from provider_service.events.publisher import event_publisher
-from provider_service.infra.models import Affiliation, Branch, Facility, FacilityStaff, OperatingHoursWindow
+from provider_service.infra.models import Affiliation, Branch, Facility, FacilityInvitation, FacilityStaff, OperatingHoursWindow
 
 ADMIN = ("facility_admin",)
 
 
 def is_public(facility: Facility) -> bool:
-    # Public only with the owner's content publication licence on record (Content Rights).
+    # Public only with the owner's content publication licence on record (Content Rights); test
+    # facilities are never public.
     return (
         facility.status == "active"
         and facility.verification_status == "verified"
         and facility.content_license_accepted_at is not None
+        and not facility.is_test
     )
 
 
-def facility_schema(facility: Facility, *, private: bool) -> schemas.Facility:
+EDITABLE_STATES = ("unverified", "draft", "changes_requested", "rejected")
+INVITATION_DAYS = 14
+
+
+def facility_schema(facility: Facility, *, private: bool, role: str | None = None) -> schemas.Facility:
     return schemas.Facility(
         id=facility.id,
         type=facility.type,
@@ -47,11 +59,21 @@ def facility_schema(facility: Facility, *, private: bool) -> schemas.Facility:
         license_number=facility.license_number if private else None,
         website=facility.website,
         phone=facility.phone,
+        public_email=facility.public_email,
+        city=facility.city,
         status=facility.status,
         verification_status=facility.verification_status,
+        booking_enabled=bool(facility.booking_enabled) and not facility.is_test,
         content_license_version=facility.content_license_version if private else None,
         content_license_accepted_at=facility.content_license_accepted_at if private else None,
         created_at=facility.created_at,
+        contact_email=facility.contact_email if private else None,
+        is_test=bool(facility.is_test) if private else False,
+        submitted_at=facility.submitted_at if private else None,
+        review_note=facility.review_note if private else None,
+        review_fields=list(facility.review_fields or []) if private else [],
+        private_view=private,
+        my_role=role,
     )
 
 
@@ -90,14 +112,24 @@ async def get_branch(db: AsyncSession, tenant_id: str, branch_id: str) -> Branch
 
 
 async def _visible_facility(db: AsyncSession, principal: Principal | None, tenant_id: str, facility_id: str) -> tuple[Facility, bool]:
-    facility = await get_facility(db, tenant_id, facility_id)
-    private = is_facility_staff(principal) or await facility_role(db, principal, facility.id) is not None
-    if not private and not is_public(facility):
-        raise not_found("Facility")
+    facility, private, _ = await _visible_facility_role(db, principal, tenant_id, facility_id)
     return facility, private
 
 
+async def _visible_facility_role(
+    db: AsyncSession, principal: Principal | None, tenant_id: str, facility_id: str
+) -> tuple[Facility, bool, str | None]:
+    facility = await get_facility(db, tenant_id, facility_id)
+    role = await facility_role(db, principal, facility.id)
+    private = is_facility_staff(principal) or role is not None
+    if not private and not is_public(facility):
+        raise not_found("Facility")
+    return facility, private, role
+
+
 async def _stage_facility_event(db: AsyncSession, facility: Facility, principal: Principal) -> None:
+    if facility.is_test:  # test facilities never reach notifications, search indexes or bookings
+        return
     await event_publisher.publish(
         db=db,
         event_type="catalog.facility_status_changed",
@@ -114,6 +146,8 @@ async def _stage_facility_event(db: AsyncSession, facility: Facility, principal:
 
 async def _stage_staff_event(db: AsyncSession, facility: Facility, principal: Principal, *, user_id: str, role: str | None, change: str) -> None:
     """Membership change signal: keeps notification recipients for this facility current."""
+    if facility.is_test:
+        return
     await event_publisher.publish(
         db=db,
         event_type="catalog.facility_staff_changed",
@@ -144,24 +178,30 @@ class FacilityService:
             )
             if existing is not None:
                 return facility_schema(existing, private=True), False
+        # The older one-step form (licence + content licence together) submits at once; otherwise a draft.
+        submit_now = bool(body.accept_content_license and body.license_authority and body.license_number)
         facility = Facility(
             id=str(ULID()),
             tenant_id=principal.tenant_id,
             type=body.type,
             name=body.name.strip(),
+            city=body.city.strip() if body.city else None,
+            contact_email=body.contact_email.strip().lower() if body.contact_email else None,
+            public_email=body.public_email.strip().lower() if body.public_email else None,
+            is_test=body.is_test,
             description=body.description or {},
-            license_authority=body.license_authority.strip().upper(),
-            license_number=body.license_number.strip(),
+            license_authority=body.license_authority.strip().upper() if body.license_authority else None,
+            license_number=body.license_number.strip() if body.license_number else None,
             website=body.website,
             phone=body.phone,
             status="pending",
-            verification_status="under_review",
+            verification_status="under_review" if submit_now else "draft",
+            submitted_at=utcnow() if submit_now else None,
             created_by=principal.user_id,
             creation_key=idempotency_key,
-            content_license_version=settings.content_license_version,
-            content_license_accepted_at=utcnow(),
-            content_license_accepted_by=principal.user_id,
         )
+        if body.accept_content_license:
+            _record_license(facility, principal)
         db.add(facility)
         try:
             await db.flush()
@@ -173,22 +213,22 @@ class FacilityService:
         await _stage_staff_event(db, facility, principal, user_id=principal.user_id, role="facility_admin", change="added")
         await db.commit()
         await db.refresh(facility)
-        return facility_schema(facility, private=True), True
+        return facility_schema(facility, private=True, role="facility_admin"), True
 
     async def mine(self, db: AsyncSession, principal: Principal) -> list[schemas.Facility]:
         """Facilities where the caller holds any staff role (facility portal home), newest first."""
-        rows = await db.scalars(
-            select(Facility)
+        rows = await db.execute(
+            select(Facility, FacilityStaff.role)
             .join(FacilityStaff, FacilityStaff.facility_id == Facility.id)
             .where(Facility.tenant_id == principal.tenant_id, FacilityStaff.user_id == principal.user_id)
             .order_by(Facility.created_at.desc())
             .limit(200)
         )
-        return [facility_schema(f, private=True) for f in rows]
+        return [facility_schema(f, private=True, role=r) for f, r in rows.all()]
 
     async def get(self, db: AsyncSession, principal: Principal | None, tenant_id: str, facility_id: str) -> schemas.Facility:
-        facility, private = await _visible_facility(db, principal, tenant_id, facility_id)
-        return facility_schema(facility, private=private)
+        facility, private, role = await _visible_facility_role(db, principal, tenant_id, facility_id)
+        return facility_schema(facility, private=private, role=role)
 
     async def update(
         self, db: AsyncSession, principal: Principal, facility_id: str, body: schemas.FacilityPatch
@@ -198,6 +238,19 @@ class FacilityService:
         changes = body.model_dump(exclude_unset=True)
         if changes.pop("accept_content_license", None):
             _record_license(facility, principal)
+        if "booking_enabled" in changes:
+            wanted = bool(changes.pop("booking_enabled"))
+            if wanted and (facility.is_test or not is_public(facility)):
+                raise unprocessable("Bookings can be turned on once the facility is verified and published", "booking_enabled")
+            facility.booking_enabled = wanted
+        for field in ("license_authority", "license_number"):
+            if field in changes and facility.verification_status not in EDITABLE_STATES:
+                raise conflict("The licence can only change before the facility is verified")
+        if changes.get("license_authority"):
+            changes["license_authority"] = changes["license_authority"].strip().upper()
+        for field in ("contact_email", "public_email"):
+            if changes.get(field):
+                changes[field] = changes[field].strip().lower()
         for field, value in changes.items():
             setattr(facility, field, value if field != "description" else (value or {}))
         facility.updated_at = utcnow()
@@ -205,17 +258,69 @@ class FacilityService:
         await db.refresh(facility)
         return facility_schema(facility, private=True)
 
+    async def submit(self, db: AsyncSession, principal: Principal, facility_id: str, body: schemas.FacilitySubmit) -> schemas.Facility:
+        """Send a draft (or a facility with requested changes) to review; reports every missing field at once."""
+        facility = await get_facility(db, principal.tenant_id, facility_id, for_update=True)
+        await require_facility_role(db, principal, facility.id, ADMIN)
+        if facility.verification_status not in EDITABLE_STATES:
+            raise conflict(f"Facility is already {facility.verification_status}")
+        if body.license_authority:
+            facility.license_authority = body.license_authority.strip().upper()
+        if body.license_number:
+            facility.license_number = body.license_number.strip()
+        missing: list[tuple[str, str]] = []
+        if not facility.license_authority:
+            missing.append(("license_authority", "The licensing authority is required"))
+        if not facility.license_number:
+            missing.append(("license_number", "The licence number is required"))
+        if not facility.contact_email:
+            missing.append(("contact_email", "The responsible person's e-mail is required"))
+        if not any((v or "").strip() for v in (facility.description or {}).values()):
+            missing.append(("description", "Add a short description in at least one language"))
+        has_branch = await db.scalar(select(func.count()).select_from(Branch).where(Branch.facility_id == facility.id))
+        if not has_branch:
+            missing.append(("branches", "Add at least one branch with its address"))
+        if missing:
+            # Keep what was entered (the licence) so the next attempt starts from it.
+            facility.updated_at = utcnow()
+            try:
+                await db.commit()
+            except IntegrityError:
+                await db.rollback()
+            raise ApiError(
+                status=422, code="unprocessable", title="Unprocessable", detail="Some details are still missing",
+                errors=[{"field": f, "code": "required", "message": m} for f, m in missing],
+            )
+        _record_license(facility, principal)
+        facility.verification_status = "under_review"
+        facility.submitted_at = utcnow()
+        facility.review_fields = []
+        facility.updated_at = utcnow()
+        try:
+            await db.flush()
+        except IntegrityError as exc:
+            await db.rollback()
+            raise conflict("A facility with this licence is already registered") from exc
+        await _stage_facility_event(db, facility, principal)
+        await db.commit()
+        await db.refresh(facility)
+        return facility_schema(facility, private=True)
+
     async def review(
-        self, db: AsyncSession, principal: Principal, facility_id: str, body: schemas.ReviewDecision
+        self, db: AsyncSession, principal: Principal, facility_id: str, body: schemas.FacilityReviewDecision
     ) -> schemas.Facility:
         if not is_facility_staff(principal):
             raise forbidden("Only platform staff can review facilities")
         facility = await get_facility(db, principal.tenant_id, facility_id, for_update=True)
-        if facility.verification_status in ("verified", "rejected"):
-            raise conflict(f"Facility was already {facility.verification_status}")
+        if facility.verification_status != "under_review":
+            raise conflict(f"Facility is {facility.verification_status}, not waiting for review")
         if body.decision == "verify":
             facility.verification_status = "verified"
             facility.status = "active"
+            facility.review_fields = []
+        elif body.decision == "request_changes":
+            facility.verification_status = "changes_requested"
+            facility.review_fields = list(dict.fromkeys(body.fields))
         else:
             facility.verification_status = "rejected"
         facility.review_note = body.note
@@ -233,6 +338,7 @@ class FacilityService:
             Facility.status == "active",
             Facility.verification_status == "verified",
             Facility.content_license_accepted_at.is_not(None),
+            Facility.is_test.is_(False),
         )
         if type_:
             stmt = stmt.where(Facility.type == type_)
@@ -371,6 +477,92 @@ class FacilityService:
         await db.delete(member)
         await _stage_staff_event(db, facility, principal, user_id=user_id, role=member.role, change="removed")
         await db.commit()
+
+
+    # ── Invitations ─────────────────────────────────────────────────────────────────────────
+
+    async def invite(self, db: AsyncSession, principal: Principal, facility_id: str, body: schemas.InvitationInput) -> schemas.Invitation:
+        facility = await get_facility(db, principal.tenant_id, facility_id)
+        await require_facility_role(db, principal, facility.id, ADMIN)
+        token = secrets.token_urlsafe(32)
+        inv = FacilityInvitation(
+            id=str(ULID()),
+            tenant_id=facility.tenant_id,
+            facility_id=facility.id,
+            email=body.email.strip().lower(),
+            role=body.role,
+            token_hash=_token_hash(token),
+            invited_by=principal.user_id,
+            expires_at=utcnow() + timedelta(days=INVITATION_DAYS),
+        )
+        db.add(inv)
+        try:
+            await db.commit()
+        except IntegrityError as exc:
+            await db.rollback()
+            raise conflict("This e-mail already has a pending invitation to this facility") from exc
+        await db.refresh(inv)
+        return _invitation_schema(inv, token=token)
+
+    async def list_invitations(self, db: AsyncSession, principal: Principal, facility_id: str) -> list[schemas.Invitation]:
+        facility = await get_facility(db, principal.tenant_id, facility_id)
+        await require_facility_role(db, principal, facility.id, ADMIN)
+        rows = await db.scalars(
+            select(FacilityInvitation).where(FacilityInvitation.facility_id == facility.id).order_by(FacilityInvitation.created_at.desc()).limit(100)
+        )
+        return [_invitation_schema(i) for i in rows]
+
+    async def revoke_invitation(self, db: AsyncSession, principal: Principal, facility_id: str, invitation_id: str) -> None:
+        facility = await get_facility(db, principal.tenant_id, facility_id)
+        await require_facility_role(db, principal, facility.id, ADMIN)
+        inv = await db.get(FacilityInvitation, invitation_id)
+        if inv is None or inv.facility_id != facility.id:
+            raise not_found("Invitation")
+        if inv.status == "pending":
+            inv.status = "revoked"
+            await db.commit()
+
+    async def _by_token(self, db: AsyncSession, tenant_id: str, token: str, *, for_update: bool = False) -> tuple[FacilityInvitation, Facility]:
+        stmt = select(FacilityInvitation).where(FacilityInvitation.token_hash == _token_hash(token), FacilityInvitation.tenant_id == tenant_id)
+        if for_update:
+            stmt = stmt.with_for_update()
+        inv = await db.scalar(stmt)
+        facility = await db.get(Facility, inv.facility_id) if inv else None
+        if inv is None or facility is None:
+            raise not_found("Invitation")
+        return inv, facility
+
+    async def preview_invitation(self, db: AsyncSession, principal: Principal, token: str) -> schemas.InvitationPreview:
+        inv, facility = await self._by_token(db, principal.tenant_id, token)
+        status = "expired" if inv.status == "pending" and inv.expires_at < utcnow() else inv.status
+        return schemas.InvitationPreview(
+            facility_id=facility.id, facility_name=facility.name, facility_type=facility.type, email=inv.email, role=inv.role, status=status
+        )
+
+    async def accept_invitation(self, db: AsyncSession, principal: Principal, token: str) -> schemas.StaffMember:
+        inv, facility = await self._by_token(db, principal.tenant_id, token, for_update=True)
+        if inv.status != "pending" or inv.expires_at < utcnow():
+            raise conflict("This invitation is no longer valid")
+        member = await db.get(FacilityStaff, (facility.id, principal.user_id))
+        if member is None:
+            member = FacilityStaff(facility_id=facility.id, user_id=principal.user_id, role=inv.role)
+            db.add(member)
+            await _stage_staff_event(db, facility, principal, user_id=principal.user_id, role=inv.role, change="added")
+        inv.status, inv.accepted_by, inv.accepted_at = "accepted", principal.user_id, utcnow()
+        await db.commit()
+        await db.refresh(member)
+        return schemas.StaffMember(facility_id=member.facility_id, user_id=member.user_id, role=member.role, created_at=member.created_at)
+
+
+def _token_hash(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def _invitation_schema(inv: FacilityInvitation, *, token: str | None = None) -> schemas.Invitation:
+    return schemas.Invitation(
+        id=inv.id, facility_id=inv.facility_id, email=inv.email, role=inv.role, status=inv.status,
+        created_at=inv.created_at, expires_at=inv.expires_at, accepted_at=inv.accepted_at, token=token,
+    )
 
 
 facility_service = FacilityService()

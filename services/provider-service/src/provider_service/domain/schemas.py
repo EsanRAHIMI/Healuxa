@@ -9,10 +9,10 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 ProviderType = Literal["doctor", "clinic", "therapist", "trainer", "nutritionist", "pharmacy", "brand", "home_visit"]
 ProviderStatus = Literal["pending", "active", "suspended", "offboarded"]
-VerificationStatus = Literal["unverified", "under_review", "verified", "rejected"]
+VerificationStatus = Literal["unverified", "draft", "under_review", "changes_requested", "verified", "rejected"]
 CredentialKind = Literal["professional_license", "board_certification", "malpractice_insurance", "other"]
 FacilityType = Literal[
-    "clinic", "hospital", "medical_center", "day_surgery", "diagnostic_center", "pharmacy", "wellness_center"
+    "clinic", "hospital", "laboratory", "medical_center", "day_surgery", "diagnostic_center", "pharmacy", "wellness_center"
 ]
 StaffRole = Literal["facility_admin", "scheduler", "billing"]
 ExceptionReason = Literal["leave", "public_holiday", "training", "other"]
@@ -154,17 +154,32 @@ class ReviewDecision(StrictModel):
 # ── Facilities ───────────────────────────────────────────────────────────────────────────────
 
 
+_EMAIL = r"^[^@\s]{1,64}@[^@\s]{1,255}\.[^@\s]{2,}$"
+# Fields a reviewer can ask to correct (request_changes) and the submit check can report as missing.
+FacilityField = Literal[
+    "name", "type", "city", "description", "contact_email", "public_email", "phone", "website",
+    "license_authority", "license_number", "accept_content_license", "branches",
+]
+
+
 class FacilityInput(StrictModel):
-    # Required: the owner confirms they hold the rights to this information and licenses Healuxa to
-    # publish it (Content Rights). Recorded with version and timestamp.
-    accept_content_license: Literal[True]
+    """Create a facility. With only type, name, city and contact e-mail it is a private draft; sending the
+    licence and ``accept_content_license`` as well submits it for review at once (the older one-step form)."""
+
     type: FacilityType
     name: str = Field(min_length=2, max_length=200)
+    city: str | None = Field(default=None, min_length=2, max_length=100)
+    contact_email: str | None = Field(default=None, max_length=320, pattern=_EMAIL)
+    public_email: str | None = Field(default=None, max_length=320, pattern=_EMAIL)
+    is_test: bool = False
     description: dict[str, str] | None = None
-    license_authority: str = Field(min_length=2, max_length=64)
-    license_number: str = Field(min_length=2, max_length=64)
+    license_authority: str | None = Field(default=None, min_length=2, max_length=64)
+    license_number: str | None = Field(default=None, min_length=2, max_length=64)
     website: str | None = Field(default=None, max_length=300)
     phone: str | None = Field(default=None, max_length=32)
+    # The owner confirms they hold the rights to this information and licenses Healuxa to publish it
+    # (Content Rights). Recorded with version and timestamp; required to submit for review.
+    accept_content_license: Literal[True] | None = None
 
     _description = field_validator("description")(_check_localized)
 
@@ -172,11 +187,41 @@ class FacilityInput(StrictModel):
 class FacilityPatch(StrictModel):
     accept_content_license: Literal[True] | None = None
     name: str | None = Field(default=None, min_length=2, max_length=200)
+    city: str | None = Field(default=None, max_length=100)
     description: dict[str, str] | None = None
     website: str | None = Field(default=None, max_length=300)
     phone: str | None = Field(default=None, max_length=32)
+    contact_email: str | None = Field(default=None, max_length=320, pattern=_EMAIL)
+    public_email: str | None = Field(default=None, max_length=320, pattern=_EMAIL)
+    # Editable until the facility is verified (they are what reviewers check).
+    license_authority: str | None = Field(default=None, min_length=2, max_length=64)
+    license_number: str | None = Field(default=None, min_length=2, max_length=64)
+    # Only once verified, and never for a test facility.
+    booking_enabled: bool | None = None
 
     _description = field_validator("description")(_check_localized)
+
+
+class FacilitySubmit(StrictModel):
+    """Submit a draft (or a facility with requested changes) for review."""
+
+    accept_content_license: Literal[True]
+    license_authority: str | None = Field(default=None, min_length=2, max_length=64)
+    license_number: str | None = Field(default=None, min_length=2, max_length=64)
+
+
+class FacilityReviewDecision(StrictModel):
+    decision: Literal["verify", "reject", "request_changes"]
+    note: str | None = Field(default=None, max_length=1000)
+    fields: list[FacilityField] = Field(default_factory=list, max_length=12)
+
+    @model_validator(mode="after")
+    def _note_required(self) -> FacilityReviewDecision:
+        if self.decision in ("reject", "request_changes") and not (self.note and self.note.strip()):
+            raise ValueError("a note is required when rejecting or requesting changes")
+        if self.decision == "request_changes" and not self.fields:
+            raise ValueError("name the fields to correct")
+        return self
 
 
 class Facility(BaseModel):
@@ -188,11 +233,24 @@ class Facility(BaseModel):
     license_number: str | None = None
     website: str | None
     phone: str | None
+    public_email: str | None = None
+    city: str | None = None
     status: ProviderStatus
     verification_status: VerificationStatus
+    booking_enabled: bool = False
     content_license_version: str | None = None
     content_license_accepted_at: datetime | None = None
     created_at: datetime
+    # Private (staff of the facility and platform reviewers only):
+    contact_email: str | None = None
+    is_test: bool = False
+    submitted_at: datetime | None = None
+    review_note: str | None = None
+    review_fields: list[str] = Field(default_factory=list)
+    #: true when the caller sees the private view (facility staff or platform reviewers)
+    private_view: bool = False
+    #: the caller's role at this facility, if any
+    my_role: StaffRole | None = None
 
 
 class BranchInput(StrictModel):
@@ -277,6 +335,35 @@ class StaffMember(BaseModel):
     user_id: str
     role: StaffRole
     created_at: datetime
+
+
+class InvitationInput(StrictModel):
+    email: str = Field(max_length=320, pattern=_EMAIL)
+    role: StaffRole
+
+
+class Invitation(BaseModel):
+    id: str
+    facility_id: str
+    email: str
+    role: StaffRole
+    status: Literal["pending", "accepted", "revoked"]
+    created_at: datetime
+    expires_at: datetime
+    accepted_at: datetime | None = None
+    #: only in the response that creates it: the secret for the acceptance link (shown once)
+    token: str | None = None
+
+
+class InvitationPreview(BaseModel):
+    """What the person opening an invitation link sees before accepting."""
+
+    facility_id: str
+    facility_name: str
+    facility_type: FacilityType
+    email: str
+    role: StaffRole
+    status: Literal["pending", "accepted", "revoked", "expired"]
 
 
 # ── Affiliations ─────────────────────────────────────────────────────────────────────────────

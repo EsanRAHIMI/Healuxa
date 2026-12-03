@@ -4,6 +4,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header, Query, Response
 from healuxa_py_common.middleware.auth import Principal
+from pydantic import Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from provider_service.api.deps import get_db, optional_principal, require_permission
@@ -71,8 +72,14 @@ async def update_facility(db: Db, principal: Onboarder, facility_id: str, body: 
     return await facility_service.update(db, principal, facility_id, body)
 
 
+@router.post("/v1/facilities/{facility_id}/submit")
+async def submit_facility(db: Db, principal: Onboarder, facility_id: str, body: schemas.FacilitySubmit) -> schemas.Facility:
+    """Send the draft for review; a 422 lists every missing field at once."""
+    return await facility_service.submit(db, principal, facility_id, body)
+
+
 @router.post("/v1/facilities/{facility_id}/review")
-async def review_facility(db: Db, principal: Verifier, facility_id: str, body: schemas.ReviewDecision) -> schemas.Facility:
+async def review_facility(db: Db, principal: Verifier, facility_id: str, body: schemas.FacilityReviewDecision) -> schemas.Facility:
     return await facility_service.review(db, principal, facility_id, body)
 
 
@@ -119,3 +126,35 @@ async def remove_facility_staff(db: Db, principal: Onboarder, facility_id: str, 
 @router.get("/v1/facilities/{facility_id}/affiliations")
 async def list_facility_affiliations(db: Db, principal: Onboarder, facility_id: str) -> dict:
     return {"data": await affiliation_service.for_facility(db, principal, facility_id)}
+
+
+@router.get("/v1/facilities/{facility_id}/invitations")
+async def list_facility_invitations(db: Db, principal: Onboarder, facility_id: str) -> dict:
+    return {"data": await facility_service.list_invitations(db, principal, facility_id)}
+
+
+@router.post("/v1/facilities/{facility_id}/invitations", status_code=201)
+async def invite_to_facility(db: Db, principal: Onboarder, facility_id: str, body: schemas.InvitationInput) -> schemas.Invitation:
+    """Invite an e-mail to a staff role. The response carries the acceptance token once."""
+    return await facility_service.invite(db, principal, facility_id, body)
+
+
+@router.delete("/v1/facilities/{facility_id}/invitations/{invitation_id}", status_code=204)
+async def revoke_facility_invitation(db: Db, principal: Onboarder, facility_id: str, invitation_id: str) -> Response:
+    await facility_service.revoke_invitation(db, principal, facility_id, invitation_id)
+    return Response(status_code=204)
+
+
+class InvitationToken(schemas.StrictModel):
+    token: str = Field(min_length=20, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
+
+
+@router.post("/v1/facility-invitations/preview")
+async def preview_facility_invitation(db: Db, principal: Onboarder, body: InvitationToken) -> schemas.InvitationPreview:
+    return await facility_service.preview_invitation(db, principal, body.token)
+
+
+@router.post("/v1/facility-invitations/accept")
+async def accept_facility_invitation(db: Db, principal: Onboarder, body: InvitationToken) -> schemas.StaffMember:
+    """Join the facility with the invited role as the signed-in account."""
+    return await facility_service.accept_invitation(db, principal, body.token)

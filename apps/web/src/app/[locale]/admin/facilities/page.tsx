@@ -1,11 +1,13 @@
 import { unwrap } from "@healuxa/api-client";
 import { formatDate } from "@healuxa/i18n";
 
-import { reviewFacilityAction } from "@/actions/admin";
+import { requestFacilityChangesAction, reviewFacilityAction } from "@/actions/admin";
+import { CheckboxField, SubmitButton, TextArea } from "@/components/forms/fields";
+import { Form } from "@/components/forms/Form";
 import { ServiceError, settle } from "@/components/domain/ServiceError";
 import { DecisionForm } from "@/components/portal/DecisionForm";
 import { CursorPager } from "@/components/ui/filters";
-import { Card, DefinitionList, EmptyState, PageHeader } from "@/components/ui/primitives";
+import { Badge, Card, DefinitionList, EmptyState, PageHeader } from "@/components/ui/primitives";
 import { userApi } from "@/lib/api";
 import { getT, resolveLocale } from "@/lib/i18n";
 import { qp } from "@/lib/query";
@@ -29,7 +31,10 @@ export default async function FacilityQueue({ params, searchParams }: { params: 
           {res.value.data.map((f) => (
             <Card as="li" key={f.id} className="grid gap-6 lg:grid-cols-[3fr_2fr]" data-testid="queue-facility">
               <div>
-                <p className="text-lg font-medium">{f.name}</p>
+                <p className="flex flex-wrap items-center gap-2 text-lg font-medium">
+                  {f.name}
+                  {f.is_test ? <Badge tone="warning">{t("biz.testBadge")}</Badge> : null}
+                </p>
                 <DefinitionList
                   className="mt-3"
                   items={[
@@ -42,7 +47,26 @@ export default async function FacilityQueue({ params, searchParams }: { params: 
                   ]}
                 />
               </div>
-              <DecisionForm action={reviewFacilityAction} locale={locale} hidden={{ facility_id: f.id }} testId="facility-decision" />
+              <div className="space-y-6">
+                <DecisionForm action={reviewFacilityAction} locale={locale} hidden={{ facility_id: f.id }} testId="facility-decision" />
+                <details className="rounded-md border border-border p-4">
+                  <summary className="cursor-pointer font-medium">{t("biz.requestChanges")}</summary>
+                  <Form action={requestFacilityChangesAction} locale={locale} hidden={{ facility_id: f.id }} label={t("biz.requestChanges")} testId="facility-request-changes">
+                    <fieldset className="mt-3 grid grid-cols-2 gap-2">
+                      <legend className="mb-2 text-sm text-text-muted">{t("biz.fieldsToFix")}</legend>
+                      {(["license_number", "license_authority", "name", "description", "contact_email", "branches", "website", "phone"] as const).map((k) => (
+                        <CheckboxField key={k} name="fields" value={k} label={t(`biz.field_${k}`)} />
+                      ))}
+                    </fieldset>
+                    <TextArea name="note" label={t("admin.note")} required rows={2} maxLength={1000} className="mt-3" />
+                    <div className="mt-3">
+                      <SubmitButton variant="secondary" pendingLabel={t("common.saving")}>
+                        {t("biz.requestChanges")}
+                      </SubmitButton>
+                    </div>
+                  </Form>
+                </details>
+              </div>
             </Card>
           ))}
         </ul>
