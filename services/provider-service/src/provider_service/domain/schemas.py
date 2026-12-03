@@ -335,11 +335,17 @@ class StaffMember(BaseModel):
     user_id: str
     role: StaffRole
     created_at: datetime
+    #: from identity-service when available (staff list only)
+    full_name: str | None = None
+    email: str | None = None
+    username: str | None = None
 
 
 class InvitationInput(StrictModel):
     email: str = Field(max_length=320, pattern=_EMAIL)
     role: StaffRole
+    #: language of the invitation e-mail
+    locale: Literal["en", "ar", "fa"] = "en"
 
 
 class Invitation(BaseModel):
@@ -353,6 +359,8 @@ class Invitation(BaseModel):
     accepted_at: datetime | None = None
     #: only in the response that creates it: the secret for the acceptance link (shown once)
     token: str | None = None
+    #: only in the response that creates it: whether the invitation e-mail was queued
+    email_sent: bool | None = None
 
 
 class InvitationPreview(BaseModel):

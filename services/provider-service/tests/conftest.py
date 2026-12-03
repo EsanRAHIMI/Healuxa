@@ -46,3 +46,28 @@ async def client():
         transport = ASGITransport(app=app)
         async with AsyncClient(transport=transport, base_url="http://test") as async_client:
             yield async_client
+
+
+class FakeServices:
+    """Stands in for identity-service names and notification-service e-mails."""
+
+    def __init__(self) -> None:
+        self.names: dict[str, dict] = {}
+        self.sent: list[dict] = []
+
+    async def profiles(self, tenant_id: str, user_ids: list[str]) -> dict[str, dict]:
+        return {u: self.names[u] for u in user_ids if u in self.names}
+
+    async def send_invitation(self, **kwargs) -> bool:
+        self.sent.append(kwargs)
+        return True
+
+
+@pytest.fixture(autouse=True)
+def services():
+    from provider_service.clients.services import set_services
+
+    fake = FakeServices()
+    set_services(fake)
+    yield fake
+    set_services(None)

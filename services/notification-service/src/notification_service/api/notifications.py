@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import hashlib
+
 from datetime import UTC, datetime, time
 from typing import Annotated
 
@@ -143,9 +145,11 @@ async def send_notification(
     source_key = f"send:{idempotency_key}" if idempotency_key else f"send:{ULID()}"
     tenant_id = body.tenant_id or principal.tenant_id
     try:
+        # A recipient without an account gets a stable pseudonymous id (never the address itself).
+        user_id = body.user_id or "addr:" + hashlib.sha256(body.email.strip().lower().encode()).hexdigest()[:31]
         result = await notify(
             db,
-            Recipient(tenant_id=tenant_id, user_id=body.user_id),
+            Recipient(tenant_id=tenant_id, user_id=user_id),
             template_key=body.template,
             params=dict(body.data),
             source_key=source_key,
@@ -153,6 +157,7 @@ async def send_notification(
             entity_id=body.entity_id,
             channels=body.requested_channels(),
             locale=body.locale,
+            address=body.email.strip().lower() if body.email else None,
         )
     except TemplateError as exc:
         raise _unprocessable(str(exc), "template") from None

@@ -13,6 +13,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from ulid import ULID
 
+from provider_service.clients.services import get_services
 from provider_service.config import settings
 from provider_service.domain import schemas
 from provider_service.domain.access import (
@@ -440,8 +441,20 @@ class FacilityService:
     async def list_staff(self, db: AsyncSession, principal: Principal, facility_id: str) -> list[schemas.StaffMember]:
         facility = await get_facility(db, principal.tenant_id, facility_id)
         await require_facility_role(db, principal, facility.id, ADMIN)
-        rows = await db.scalars(select(FacilityStaff).where(FacilityStaff.facility_id == facility.id).order_by(FacilityStaff.created_at))
-        return [schemas.StaffMember(facility_id=s.facility_id, user_id=s.user_id, role=s.role, created_at=s.created_at) for s in rows]
+        rows = list(await db.scalars(select(FacilityStaff).where(FacilityStaff.facility_id == facility.id).order_by(FacilityStaff.created_at)))
+        names = await get_services().profiles(principal.tenant_id, [s.user_id for s in rows])
+        return [
+            schemas.StaffMember(
+                facility_id=s.facility_id,
+                user_id=s.user_id,
+                role=s.role,
+                created_at=s.created_at,
+                full_name=(names.get(s.user_id) or {}).get("full_name"),
+                email=(names.get(s.user_id) or {}).get("email"),
+                username=(names.get(s.user_id) or {}).get("username"),
+            )
+            for s in rows
+        ]
 
     async def add_staff(
         self, db: AsyncSession, principal: Principal, facility_id: str, body: schemas.StaffMemberInput
@@ -502,7 +515,15 @@ class FacilityService:
             await db.rollback()
             raise conflict("This e-mail already has a pending invitation to this facility") from exc
         await db.refresh(inv)
-        return _invitation_schema(inv, token=token)
+        sent = False
+        if not facility.is_test:  # test facilities send nothing
+            sent = await get_services().send_invitation(
+                tenant_id=facility.tenant_id, email=inv.email, facility_name=facility.name, role=inv.role,
+                token=token, invitation_id=inv.id, locale=body.locale,
+            )
+        result = _invitation_schema(inv, token=token)
+        result.email_sent = sent
+        return result
 
     async def list_invitations(self, db: AsyncSession, principal: Principal, facility_id: str) -> list[schemas.Invitation]:
         facility = await get_facility(db, principal.tenant_id, facility_id)

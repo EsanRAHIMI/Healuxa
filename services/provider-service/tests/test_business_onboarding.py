@@ -98,12 +98,15 @@ async def test_test_facility_is_never_public_bookable_or_announced(client: Async
     assert len(await outbox_events("catalog.facility_status_changed")) == before
 
 
-async def test_invitation_link_adds_staff_once(client: AsyncClient) -> None:
+async def test_invitation_link_adds_staff_once(client: AsyncClient, services) -> None:
     owner, scheduler, stranger = new_user(), new_user(), new_user()
     fid = (await _draft(client, owner))["id"]
-    inv = await ok(await client.post(f"/v1/facilities/{fid}/invitations", json={"email": "Desk@Clinic.example", "role": "scheduler"}, headers=user(owner)), 201)
+    inv = await ok(await client.post(f"/v1/facilities/{fid}/invitations", json={"email": "Desk@Clinic.example", "role": "scheduler", "locale": "fa"}, headers=user(owner)), 201)
     token = inv["token"]
-    assert inv["email"] == "desk@clinic.example" and token
+    assert inv["email"] == "desk@clinic.example" and token and inv["email_sent"] is True
+    [mail] = services.sent
+    assert mail["email"] == "desk@clinic.example" and mail["token"] == token and mail["locale"] == "fa"
+    assert mail["facility_name"] == "Healuxa Test Lab" and mail["role"] == "scheduler"
     dup = await client.post(f"/v1/facilities/{fid}/invitations", json={"email": "desk@clinic.example", "role": "billing"}, headers=user(owner))
     assert dup.status_code == 409
     assert (await client.post(f"/v1/facilities/{fid}/invitations", json={"email": "x@y.example", "role": "scheduler"}, headers=user(stranger))).status_code == 403
@@ -115,8 +118,11 @@ async def test_invitation_link_adds_staff_once(client: AsyncClient) -> None:
     member = await ok(await client.post("/v1/facility-invitations/accept", json={"token": token}, headers=user(scheduler)))
     assert member["user_id"] == scheduler and member["role"] == "scheduler"
     assert (await client.post("/v1/facility-invitations/accept", json={"token": token}, headers=user(stranger))).status_code == 409
+    services.names[scheduler] = {"user_id": scheduler, "full_name": "Sara Desk", "email": "desk@clinic.example", "username": "sara.desk"}
     staff_list = await ok(await client.get(f"/v1/facilities/{fid}/staff", headers=user(owner)))
     assert {s["user_id"] for s in staff_list["data"]} == {owner, scheduler}
+    named = next(s for s in staff_list["data"] if s["user_id"] == scheduler)
+    assert named["full_name"] == "Sara Desk" and named["email"] == "desk@clinic.example"
 
 
 async def test_revoked_invitation_cannot_be_used(client: AsyncClient) -> None:
@@ -128,3 +134,10 @@ async def test_revoked_invitation_cannot_be_used(client: AsyncClient) -> None:
     assert preview["status"] == "revoked"
     assert (await client.post("/v1/facility-invitations/accept", json={"token": inv["token"]}, headers=user(new_user()))).status_code == 409
     assert (await client.post("/v1/facility-invitations/preview", json={"token": "x" * 40}, headers=user(new_user()))).status_code == 404
+
+
+async def test_test_facility_sends_no_invitation_email(client: AsyncClient, services) -> None:
+    owner = new_user()
+    fid = (await _draft(client, owner, is_test=True))["id"]
+    inv = await ok(await client.post(f"/v1/facilities/{fid}/invitations", json={"email": "x@y.example", "role": "billing"}, headers=user(owner)), 201)
+    assert inv["email_sent"] is False and services.sent == []

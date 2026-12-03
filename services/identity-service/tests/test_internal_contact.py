@@ -57,3 +57,18 @@ async def test_contact_for_phone_and_unknown_users(client, service_headers) -> N
     assert missing.status_code == 404
     bad = await client.get(f"/v1/internal/users/{user_id}/contact", params={"channel": "push"}, headers=auth)
     assert bad.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_profiles_batch_returns_names_for_service_callers(client, service_headers) -> None:
+    email = f"staff-{ULID()}@example.com"
+    r = await client.post("/v1/auth/register", json={"identifier": email, "password": secrets.token_urlsafe(12), "full_name": "Reza Staff"})
+    access = r.json()["access_token"]
+    user_id = (await client.post("/v1/auth/introspect", json={"token": access}, headers=service_headers)).json()["sub"]
+    bearer = await _service_bearer(client, service_headers)
+    res = await client.post("/v1/internal/users/profiles", json={"user_ids": [user_id, str(ULID())]}, headers=bearer)
+    assert res.status_code == 200, res.text
+    [profile] = res.json()["data"]
+    assert profile == {"user_id": user_id, "full_name": "Reza Staff", "username": profile["username"], "email": email.lower()}
+    as_user = await client.post("/v1/internal/users/profiles", json={"user_ids": [user_id]}, headers={"Authorization": f"Bearer {access}"})
+    assert as_user.status_code == 403

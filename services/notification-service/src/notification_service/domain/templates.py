@@ -32,6 +32,11 @@ CATEGORY_KIND = {
 }
 
 LABELS: dict[str, dict[str, dict[str, str]]] = {
+    "staff_role": {
+        "facility_admin": {"en": "Administrator", "ar": "مدير", "fa": "مدیر"},
+        "scheduler": {"en": "Scheduler", "ar": "منسّق المواعيد", "fa": "هماهنگ‌کنندهٔ نوبت‌ها"},
+        "billing": {"en": "Billing", "ar": "الفوترة", "fa": "مالی"},
+    },
     "concierge_status": {
         "submitted": {"en": "Submitted", "ar": "تم الإرسال", "fa": "ثبت شد"},
         "triaged": {"en": "Under review", "ar": "قيد المراجعة", "fa": "در حال بررسی"},
@@ -103,7 +108,7 @@ class Template:
 
 
 DEFAULT_CHANNELS = ("in_app", "push", "email")
-SECRET_KINDS = frozenset({"reset_link"})
+SECRET_KINDS = frozenset({"reset_link", "invite_link"})
 REDACTED = "[link hidden]"
 _TOKEN = re.compile(r"^[A-Za-z0-9_-]{20,128}$")
 
@@ -347,6 +352,38 @@ _TEMPLATES = [
             "fa": ("اطلاعیه حساب", "حساب Healuxa شما به‌روزرسانی شده است. برای جزئیات برنامه را باز کنید."),
         },
     ),
+    # Requested by provider-service when a business invites someone (who may have no account yet). Email only.
+    Template(
+        key="facility.invitation",
+        category="account",
+        channels=("email",),
+        params={"facility": "text", "role": "label:staff_role", "link": "invite_link"},
+        essential=True,
+        secret_ttl_seconds=14 * 24 * 3600,
+        texts={
+            "en": (
+                "You're invited to join {facility} on Healuxa",
+                "Hi,\n\n{facility} has invited you to join their team on Healuxa as {role}.\n\n"
+                "Accept the invitation here (sign in or create an account with this e-mail address):\n\n{link}\n\n"
+                "The link works once and expires in 14 days. If you weren't expecting this, you can ignore this email.\n\n"
+                "The Healuxa team",
+            ),
+            "ar": (
+                "دعوة للانضمام إلى {facility} على Healuxa",
+                "مرحبًا،\n\nدعتك {facility} للانضمام إلى فريقها على Healuxa بدور {role}.\n\n"
+                "اقبل الدعوة من هنا (سجّل الدخول أو أنشئ حسابًا بهذا البريد الإلكتروني):\n\n{link}\n\n"
+                "يعمل الرابط مرة واحدة وتنتهي صلاحيته خلال 14 يومًا. إذا لم تكن تتوقع ذلك، يمكنك تجاهل هذه الرسالة.\n\n"
+                "فريق Healuxa",
+            ),
+            "fa": (
+                "دعوت به همکاری با {facility} در Healuxa",
+                "سلام،\n\n{facility} شما را برای پیوستن به تیم خود در Healuxa با نقش {role} دعوت کرده است.\n\n"
+                "دعوت را از اینجا بپذیرید (با همین ایمیل وارد شوید یا حساب بسازید):\n\n{link}\n\n"
+                "این پیوند یک بار کار می‌کند و تا ۱۴ روز معتبر است. اگر انتظار این دعوت را نداشتید، این ایمیل را نادیده بگیرید.\n\n"
+                "تیم Healuxa",
+            ),
+        },
+    ),
     # Requested by identity-service (POST /v1/auth/password-reset). Email only: never the inbox or push.
     Template(
         key="account.password_reset",
@@ -420,6 +457,19 @@ def _format_param(kind: str, value: object, locale: str, *, reveal: bool = False
         if not isinstance(value, str) or len(value) > 36:
             raise TemplateError("id expected")
         return value
+    if kind == "text":
+        # Short, non-sensitive text such as an organisation name: one line, at most 120 characters.
+        if not isinstance(value, str) or not value.strip() or len(value) > 120 or "\n" in value or "\r" in value:
+            raise TemplateError("short single-line text expected")
+        return value.strip()
+    if kind == "invite_link":
+        if not isinstance(value, str) or not _TOKEN.match(value):
+            raise TemplateError("invitation token expected")
+        if not reveal:
+            return REDACTED
+        from notification_service.config import settings
+
+        return f"{settings.site_url.rstrip('/')}/{locale}/facility/invite/{value}"
     if kind == "reset_link":
         if not isinstance(value, str) or not _TOKEN.match(value):
             raise TemplateError("reset token expected")

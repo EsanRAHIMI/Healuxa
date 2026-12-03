@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Healuxa Notification Service API
-  version: 3.4.0
+  version: 3.5.0
   description: >
     Notification Open Host Service (Generic). Multi-channel fan-out (in-app inbox, email, SMS,
     WhatsApp, push) behind a provider-agnostic driver interface; development and test drivers only
@@ -242,9 +242,16 @@ components:
     SendRequest:
       type: object
       additionalProperties: false
-      required: [user_id, template]
+      required: [template]
+      description: Give exactly one recipient, user_id or email.
       properties:
         user_id: { $ref: "./_shared/components.yaml#/components/schemas/Id" }
+        email:
+          type: string
+          maxLength: 320
+          description: >
+            Recipient without an account (e.g. a facility invitation). E-mail channel only; the address is
+            kept only until the delivery is sent and never appears in the inbox, logs or events.
         tenant_id: { type: [string, "null"], description: Defaults to the caller's tenant. }
         channel:
           type: [string, "null"]

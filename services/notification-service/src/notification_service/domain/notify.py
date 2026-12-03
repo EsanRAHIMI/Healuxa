@@ -49,6 +49,7 @@ async def notify(
     entity_id: str | None = None,
     channels: tuple[str, ...] | None = None,
     locale: str | None = None,
+    address: str | None = None,
 ) -> NotifyResult:
     """Stage a notification in the caller's transaction (the caller commits).
 
@@ -123,6 +124,7 @@ async def notify(
                     next_attempt_at=at if status == "pending" else None,
                     skip_reason=reason,
                     secret_params=secrets if status == "pending" else None,
+                    address=address if status == "pending" and channel == "email" else None,
                     sent_at=at if status == "sent" else None,
                     created_at=at,
                     updated_at=at,
