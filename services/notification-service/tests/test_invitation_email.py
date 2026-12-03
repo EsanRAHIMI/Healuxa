@@ -66,3 +66,18 @@ async def test_commission_templates_render_for_accounts(client: AsyncClient) -> 
     assert {d["channel"] for d in result["deliveries"]} == {"in_app", "email"}
     answered = await send(client, uid, "commission.answered", data={"facility": "Clinic A", "provider": "Dr B", "share": "30%", "outcome": "accepted"})
     assert answered["notification_id"]
+
+
+async def test_profile_claim_link_points_to_the_claim_page(client: AsyncClient, worker) -> None:
+    token = secrets.token_urlsafe(32)
+    email = "claim.doctor@clinic.example"
+    body = {"email": email, "template": "provider.claim", "locale": "en", "data": {"name": "Dr. Sara Ahmadi", "link": token}}
+    result = await ok(await client.post("/v1/notifications/send", json=body, headers={**service(), "Idempotency-Key": f"claim-{new_id()}"}), 202)
+    assert [d["channel"] for d in result["deliveries"]] == ["email"]
+    uid = _uid(email)
+    async with SessionLocal() as db:
+        [notification] = list(await db.scalars(select(Notification).where(Notification.user_id == uid)))
+    assert token not in notification.body and "Dr. Sara Ahmadi" in notification.body
+    await worker.run_once()
+    [message] = [m for m in worker.registry.get("email").sent if m.user_id == uid]
+    assert f"http://localhost:3000/en/provider/claim/{token}" in message.body

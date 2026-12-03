@@ -27,6 +27,7 @@ from provider_service.clients.services import get_services
 from provider_service.domain import schemas
 from provider_service.domain.access import conflict, forbidden, is_facility_staff, is_provider_staff, unprocessable
 from provider_service.domain.facilities import _stage_facility_event, facility_schema, get_facility
+from provider_service.domain.provider_accounts import OwnerAccount, PendingClaim, owners, pending_claims, sync_account_type
 from provider_service.domain.providers import LICENSE, _credential_valid_on, _stage_status_event, get_provider, today, utcnow
 from provider_service.infra.models import (
     Affiliation,
@@ -59,6 +60,10 @@ class ProviderRow(BaseModel):
     created_at: str
     #: what blocks this doctor from being live, if anything
     needs: ProviderNeed | None
+    #: the member account that manages this profile (None: unclaimed, e.g. imported)
+    owner: OwnerAccount | None = None
+    #: a pending invitation to claim an unclaimed profile
+    claim: PendingClaim | None = None
 
 
 class FacilityRow(BaseModel):
@@ -124,6 +129,8 @@ async def _provider_rows(db: AsyncSession, providers: list[Provider]) -> list[Pr
         )
     ).all():
         names.setdefault(pid, []).append(fname)
+    accounts = await owners(providers[0].tenant_id, [p.user_id for p in providers if p.user_id])
+    claims = await pending_claims(db, [p.id for p in providers if not p.user_id])
     return [
         ProviderRow(
             id=p.id,
@@ -140,6 +147,8 @@ async def _provider_rows(db: AsyncSession, providers: list[Provider]) -> list[Pr
             businesses=sorted(names.get(p.id, []))[:5],
             created_at=p.created_at.isoformat(),
             needs=_provider_need(p, submitted.get(p.id, 0), verified.get(p.id, False)),
+            owner=(accounts.get(p.user_id) or OwnerAccount(user_id=p.user_id)) if p.user_id else None,
+            claim=claims.get(p.id),
         )
         for p in providers
     ]
@@ -265,6 +274,12 @@ async def _provider_row(db: AsyncSession, provider: Provider) -> ProviderRow:
     return (await _provider_rows(db, [provider]))[0]
 
 
+async def provider_row(db: AsyncSession, principal: Principal, provider_id: str) -> ProviderRow:
+    if not is_provider_staff(principal):
+        raise forbidden("Only platform staff can view doctors")
+    return await _provider_row(db, await get_provider(db, principal.tenant_id, provider_id))
+
+
 async def approve_provider(db: AsyncSession, principal: Principal, provider_id: str, body: ProviderApproval) -> ProviderRow:
     """Verify the doctor's licence and make the profile live, in one step."""
     if not is_provider_staff(principal):
@@ -313,6 +328,7 @@ async def approve_provider(db: AsyncSession, principal: Principal, provider_id: 
     await _stage_status_event(db, provider, principal, previous=previous, reason=body.note)
     await db.commit()
     await db.refresh(provider)
+    await sync_account_type(provider)
     return await _provider_row(db, provider)
 
 
@@ -333,6 +349,7 @@ async def reject_provider(db: AsyncSession, principal: Principal, provider_id: s
     await _stage_status_event(db, provider, principal, previous=previous, reason=body.note)
     await db.commit()
     await db.refresh(provider)
+    await sync_account_type(provider)
     return await _provider_row(db, provider)
 
 

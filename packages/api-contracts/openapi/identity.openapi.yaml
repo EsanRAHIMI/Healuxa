@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Healuxa Identity Service API
-  version: 3.8.0
+  version: 3.9.0
   description: >
     Enterprise IAM Open Host Service. Owns the security principal, sessions, tokens, roles,
     permissions, API keys, and service clients. Upstream Conformist to all services.
@@ -296,6 +296,39 @@ paths:
                         email: { type: [string, "null"] }
         "401": { $ref: "./_shared/components.yaml#/components/responses/Unauthorized" }
         "403": { $ref: "./_shared/components.yaml#/components/responses/Forbidden" }
+  /internal/users/account-type:
+    post:
+      operationId: markUserAccountType
+      summary: Mark accounts that own a professional profile as doctor/clinic accounts (service token only)
+      description: >
+        Called by provider-service when an account creates or claims a provider profile. Only accounts
+        whose type is still `user` change, so a type chosen at sign-up is kept; repeating the call is
+        harmless. The account number keeps its original type letter.
+      tags: [internal]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [user_ids, account_type]
+              properties:
+                user_ids: { type: array, minItems: 1, maxItems: 200, items: { type: string, maxLength: 36 } }
+                account_type: { type: string, enum: [doctor, clinic, lab, hospital] }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [updated]
+                properties:
+                  updated: { type: array, items: { type: string }, description: Ids whose type changed }
+        "401": { $ref: "./_shared/components.yaml#/components/responses/Unauthorized" }
+        "403": { $ref: "./_shared/components.yaml#/components/responses/Forbidden" }
+        "422": { $ref: "./_shared/components.yaml#/components/responses/Unprocessable" }
   /internal/users/{userId}/contact:
     get:
       operationId: getUserContact

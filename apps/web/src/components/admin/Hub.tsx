@@ -2,7 +2,7 @@ import type { AdminFacilityRow, AdminProviderRow } from "@healuxa/api-client";
 import { formatDate, type Locale } from "@healuxa/i18n";
 import Link from "next/link";
 
-import { facilityDecisionAction, providerDecisionAction } from "@/actions/admin";
+import { facilityDecisionAction, inviteOwnerAction, providerDecisionAction, revokeOwnerInviteAction } from "@/actions/admin";
 import { CheckboxField, SelectField, SubmitButton, TextArea, TextField } from "@/components/forms/fields";
 import { Form } from "@/components/forms/Form";
 import { Badge } from "@/components/ui/primitives";
@@ -97,6 +97,11 @@ export function ProviderLine({ row, locale, base }: { row: AdminProviderRow; loc
     row.licence_verified ? t("hub.licenceOk") : row.licences_submitted ? t("hub.licenceWaiting", { count: String(row.licences_submitted) }) : t("hub.licenceNone"),
     t("hub.joined", { date: formatDate(row.created_at, locale) }),
   ];
+  const account = row.owner
+    ? [row.owner.email, row.owner.username ? `@${row.owner.username}` : null].filter(Boolean).join(" · ") || t("owner.hasAccount")
+    : row.claim
+      ? t("owner.invitedShort", { email: row.claim.email })
+      : t("owner.noAccount");
   return (
     <li className="grid gap-3 py-4 md:grid-cols-[1fr_auto]" data-testid="hub-provider">
       <div className="min-w-0">
@@ -109,6 +114,12 @@ export function ProviderLine({ row, locale, base }: { row: AdminProviderRow; loc
         </p>
         <p className="mt-1 text-sm text-text-muted" dir="auto">
           {facts.join(" · ")}
+        </p>
+        <p className="mt-1 text-sm" data-testid="hub-provider-account">
+          {row.owner ? null : <Badge tone="warning">{t("owner.unclaimed")}</Badge>}{" "}
+          <span dir="ltr" className={row.owner ? "" : "text-text-muted"}>
+            {account}
+          </span>
         </p>
       </div>
       <div className="md:w-80">
@@ -156,5 +167,55 @@ export function FacilityLine({ row, locale, base, defaultBps }: { row: AdminFaci
         ) : null}
       </div>
     </li>
+  );
+}
+
+/** Who manages a doctor profile: the member account, or an invitation to claim it when there is none. */
+export function OwnerCard({ row, locale, base }: { row: AdminProviderRow; locale: Locale; base: string }) {
+  const t = getT(locale);
+  if (row.owner) {
+    const o = row.owner;
+    return (
+      <div className="space-y-1" data-testid="owner-card">
+        <p className="font-medium">{o.full_name || t("owner.noName")}</p>
+        {o.email ? (
+          <p className="text-sm" dir="ltr">
+            {o.email}
+          </p>
+        ) : null}
+        {o.username ? (
+          <p className="text-sm">
+            <Link href={`/${locale}/people/${o.username}`} dir="ltr">
+              @{o.username}
+            </Link>
+          </p>
+        ) : null}
+        <p className="pt-2 text-sm">
+          <Link href={`${base}/users/${o.user_id}`}>{t("owner.manageAccount")}</Link>
+        </p>
+      </div>
+    );
+  }
+  return (
+    <div className="space-y-3" data-testid="owner-invite">
+      <p className="text-sm text-text-muted">{t("owner.unclaimedHelp")}</p>
+      {row.claim ? (
+        <div className="rounded-md border border-border p-3 text-sm">
+          <p>{t("owner.invitedShort", { email: row.claim.email })}</p>
+          <p className="text-text-muted">{t("owner.expires", { date: formatDate(row.claim.expires_at, locale) })}</p>
+          <Form action={revokeOwnerInviteAction} locale={locale} hidden={{ provider_id: row.id }} label={t("owner.revoke")}>
+            <SubmitButton size="sm" variant="secondary" pendingLabel={t("common.saving")} className="mt-2">
+              {t("owner.revoke")}
+            </SubmitButton>
+          </Form>
+        </div>
+      ) : null}
+      <Form action={inviteOwnerAction} locale={locale} hidden={{ provider_id: row.id }} label={t("owner.invite")}>
+        <TextField name="email" type="email" label={t("owner.email")} hint={t("owner.emailHint")} required maxLength={320} dir="ltr" />
+        <SubmitButton size="sm" pendingLabel={t("common.saving")} className="mt-2">
+          {row.claim ? t("owner.reinvite") : t("owner.invite")}
+        </SubmitButton>
+      </Form>
+    </div>
   );
 }

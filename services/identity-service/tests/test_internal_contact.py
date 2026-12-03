@@ -72,3 +72,25 @@ async def test_profiles_batch_returns_names_for_service_callers(client, service_
     assert profile == {"user_id": user_id, "full_name": "Reza Staff", "username": profile["username"], "email": email.lower()}
     as_user = await client.post("/v1/internal/users/profiles", json={"user_ids": [user_id]}, headers={"Authorization": f"Bearer {access}"})
     assert as_user.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_account_type_upgrades_plain_users_only(client, service_headers) -> None:
+    plain, plain_access = await _user(client, f"doc-{ULID()}@example.com", service_headers)
+    r = await client.post(
+        "/v1/auth/register",
+        json={"identifier": f"clinic-{ULID()}@example.com", "password": secrets.token_urlsafe(12), "account_type": "clinic"},
+    )
+    clinic = (await client.post("/v1/auth/introspect", json={"token": r.json()["access_token"]}, headers=service_headers)).json()["sub"]
+    bearer = await _service_bearer(client, service_headers)
+    path = "/v1/internal/users/account-type"
+    res = await client.post(path, json={"user_ids": [plain, clinic], "account_type": "doctor"}, headers=bearer)
+    assert res.status_code == 200, res.text
+    assert res.json()["updated"] == [plain]
+    again = await client.post(path, json={"user_ids": [plain], "account_type": "doctor"}, headers=bearer)
+    assert again.json()["updated"] == []
+    me = await client.get("/v1/auth/me", headers={"Authorization": f"Bearer {plain_access}"})
+    assert me.json()["account_type"] == "doctor"
+    assert (await client.post(path, json={"user_ids": [plain], "account_type": "admin"}, headers=bearer)).status_code == 422
+    as_user = await client.post(path, json={"user_ids": [plain], "account_type": "doctor"}, headers={"Authorization": f"Bearer {plain_access}"})
+    assert as_user.status_code == 403

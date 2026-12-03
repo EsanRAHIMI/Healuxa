@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import asyncio
+import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
@@ -18,10 +20,26 @@ from provider_service.api.facilities import router as facilities_router
 from provider_service.api.imports import router as imports_router
 from provider_service.api.internal import records_router as internal_records_router
 from provider_service.api.internal import router as internal_router
+from provider_service.api.providers import claims_router
 from provider_service.api.providers import router as providers_router
 from provider_service.config import settings
+from provider_service.domain.provider_accounts import backfill_account_types
 from provider_service.infra.db import SessionLocal, engine
 from provider_service.infra.models import OUTBOX
+
+logger = logging.getLogger(__name__)
+
+
+async def _backfill_account_types() -> None:
+    """Existing profile owners become doctor/clinic accounts (identity-service ignores repeats)."""
+    try:
+        await asyncio.sleep(5)  # let identity-service come up first on a full restart
+        sent = await backfill_account_types(SessionLocal)
+        logger.info("account types synced for %d profile owners", sent)
+    except asyncio.CancelledError:
+        raise
+    except Exception as exc:  # never block start-up
+        logger.warning("account type backfill skipped: %s", type(exc).__name__)
 
 
 @asynccontextmanager
@@ -32,9 +50,12 @@ async def lifespan(app: FastAPI):
         runtime = EventRuntime(nats_url=settings.nats_url, service_name=settings.service_name)
         runtime.add_outbox(SqlOutboxStore(SessionLocal, OUTBOX))
         await runtime.start()
+    backfill = asyncio.create_task(_backfill_account_types()) if settings.outbound_enabled else None
     try:
         yield
     finally:
+        if backfill is not None and not backfill.done():
+            backfill.cancel()
         if runtime is not None:
             await runtime.stop()
         await engine.dispose()
@@ -49,6 +70,7 @@ def create_app() -> FastAPI:
     )
     app.add_middleware(TraceMiddleware)
     app.include_router(providers_router)
+    app.include_router(claims_router)
     app.include_router(facilities_router)
     app.include_router(catalog_router)
     app.include_router(commissions_router)

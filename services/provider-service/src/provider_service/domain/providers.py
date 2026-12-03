@@ -206,6 +206,9 @@ class ProviderService:
         await _stage_status_event(db, provider, principal, previous=None, reason="application_submitted")
         await db.commit()
         await db.refresh(provider)
+        from provider_service.domain.provider_accounts import sync_account_type  # avoid an import cycle
+
+        await sync_account_type(provider)
         return await to_schema(db, provider, private=True), True
 
     async def get_mine(self, db: AsyncSession, principal: Principal) -> schemas.Provider:

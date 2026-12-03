@@ -351,3 +351,21 @@ export async function createExceptionAction(_prev: FormState, fd: FormData): Pro
     return t("pp.exceptionCreated");
   });
 }
+
+/** Claim link: the signed-in account takes over the invited doctor profile. */
+export async function acceptClaimAction(_prev: FormState, fd: FormData): Promise<FormState> {
+  let target = "";
+  const state = await act(fd, async (locale) => {
+    await actionSession();
+    const token = str(fd, "token");
+    if (!/^[A-Za-z0-9_-]{20,128}$/.test(token)) return invalid(locale, { token: "invalid" });
+    const api = await userApi();
+    await unwrap(api.provider.POST("/provider-invitations/accept", { body: { token } }));
+    target = `/${locale}/provider?claimed=1`;
+  }, (locale) => {
+    const t = getT(locale);
+    return { conflict: t("owner.claimConflict"), not_found: t("biz.inviteInvalid"), forbidden: t("owner.claimWrongEmail") };
+  });
+  if (state.ok && target) redirect(target);
+  return state;
+}

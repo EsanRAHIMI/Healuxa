@@ -435,6 +435,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/provider-invitations/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** What a claim link offers (the doctor profile, invited e-mail, status) before accepting */
+        post: operations["previewProviderClaim"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/provider-invitations/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Take over the invited doctor profile as the signed-in account
+         * @description The account must sign in with the invited e-mail and must not already own a provider profile.
+         */
+        post: operations["acceptProviderClaim"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/facility-invitations/preview": {
         parameters: {
             query?: never;
@@ -819,6 +856,25 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/hub/providers/{provider_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider_id: string;
+            };
+            cookie?: never;
+        };
+        /** One doctor's hub row (status, licence, businesses, owner account, pending claim invitation) */
+        get: operations["getAdminProviderRow"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/providers/{provider_id}/approve": {
         parameters: {
             query?: never;
@@ -833,6 +889,29 @@ export interface paths {
         /** Verify the waiting licence (or the one the reviewer checked in the registry) and make the doctor live */
         post: operations["approveProvider"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/providers/{provider_id}/claim-invitation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider_id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Invite the doctor's e-mail to take over an unclaimed profile (replaces a pending invitation)
+         * @description For profiles with no owning account (e.g. from a catalogue import). The e-mail carries a link to /{locale}/provider/claim/{token}; the response holds the token once so the link can be copied.
+         */
+        post: operations["inviteProviderOwner"];
+        /** Withdraw the pending claim invitation, if any */
+        delete: operations["revokeProviderOwnerInvitation"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1028,6 +1107,65 @@ export interface components {
              * @enum {string|null}
              */
             needs: "review_licence" | "add_licence" | "activate" | null;
+            /** @description The member account that manages this profile; null when unclaimed (e.g. imported). */
+            owner?: components["schemas"]["OwnerAccount"] | null;
+            /** @description A pending invitation to claim an unclaimed profile. */
+            claim?: components["schemas"]["PendingClaim"] | null;
+        };
+        OwnerAccount: {
+            user_id: string;
+            full_name: string | null;
+            username: string | null;
+            email: string | null;
+        };
+        PendingClaim: {
+            id: string;
+            email: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            expires_at: string;
+        };
+        ClaimInvitationInput: {
+            /** Format: email */
+            email: string;
+            /**
+             * @description Language of the invitation e-mail
+             * @default en
+             * @enum {string}
+             */
+            locale: "en" | "ar" | "fa";
+        };
+        ClaimInvitation: {
+            id: string;
+            provider_id: string;
+            email: string;
+            /** @enum {string} */
+            status: "pending" | "accepted" | "revoked";
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            expires_at: string;
+            /** Format: date-time */
+            accepted_at?: string | null;
+            /** @description Only when created: the secret for the claim link, shown once */
+            token?: string | null;
+            /** @description Only when created - whether the e-mail was queued */
+            email_sent?: boolean | null;
+        };
+        ClaimPreview: {
+            provider_id: string;
+            display_name: string;
+            title: string | null;
+            type: components["schemas"]["ProviderType"];
+            specialties: string[];
+            email: string;
+            /** @enum {string} */
+            status: "pending" | "accepted" | "revoked" | "expired";
+        };
+        ClaimResult: {
+            provider_id: string;
+            display_name: string;
         };
         AdminFacilityRow: {
             id: string;
@@ -2705,6 +2843,58 @@ export interface operations {
             404: components["responses"]["NotFound"];
         };
     };
+    previewProviderClaim: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvitationToken"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClaimPreview"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    acceptProviderClaim: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvitationToken"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClaimResult"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
     previewFacilityInvitation: {
         parameters: {
             query?: never;
@@ -3390,6 +3580,30 @@ export interface operations {
             403: components["responses"]["Forbidden"];
         };
     };
+    getAdminProviderRow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminProviderRow"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
     approveProvider: {
         parameters: {
             query?: never;
@@ -3418,6 +3632,57 @@ export interface operations {
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["Unprocessable"];
+        };
+    };
+    inviteProviderOwner: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClaimInvitationInput"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClaimInvitation"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    revokeProviderOwnerInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Withdrawn (or nothing was pending) */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
         };
     };
     rejectProvider: {

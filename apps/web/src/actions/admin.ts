@@ -9,6 +9,7 @@ import { refresh } from "next/cache";
 
 import { act, actionSession, invalid } from "@/lib/actions";
 import { userApi } from "@/lib/api";
+import { env } from "@/lib/env";
 import { str, toMinorUnits, type FormState } from "@/lib/forms";
 import { getT } from "@/lib/i18n";
 
@@ -203,4 +204,40 @@ export async function facilityDecisionAction(_prev: FormState, fd: FormData): Pr
     refresh();
     return t(`hub.business_${decision}`);
   }, (locale) => ({ conflict: getT(locale)("admin.alreadyReviewed") }));
+}
+
+const EMAIL = /^[^@\s]{1,64}@[^@\s]{1,255}\.[^@\s]{2,}$/;
+
+/** Invite a doctor's e-mail to take over an unclaimed profile (e.g. an imported one). */
+export async function inviteOwnerAction(_prev: FormState, fd: FormData): Promise<FormState> {
+  return act(fd, async (locale) => {
+    await actionSession();
+    const t = getT(locale);
+    const id = str(fd, "provider_id");
+    const email = str(fd, "email").toLowerCase();
+    if (!HUB_ID.test(id)) return invalid(locale, { email: "invalid" });
+    if (!EMAIL.test(email)) return invalid(locale, { email: t("biz.errEmail") });
+    const api = await userApi();
+    const inv = await unwrap(
+      api.provider.POST("/admin/providers/{provider_id}/claim-invitation", {
+        params: { path: { provider_id: id } },
+        body: { email, locale: locale === "ar" || locale === "fa" ? locale : "en" },
+      }),
+    );
+    refresh();
+    const link = `${env.siteUrl}/${locale}/provider/claim/${inv.token ?? ""}`;
+    return { ok: true, message: t(inv.email_sent ? "owner.inviteEmailed" : "owner.inviteCreated", { email }), detail: link, at: Date.now() };
+  }, (locale) => ({ conflict: getT(locale)("owner.alreadyOwned") }));
+}
+
+export async function revokeOwnerInviteAction(_prev: FormState, fd: FormData): Promise<FormState> {
+  return act(fd, async (locale) => {
+    await actionSession();
+    const id = str(fd, "provider_id");
+    if (!HUB_ID.test(id)) return invalid(locale, { provider_id: "invalid" });
+    const api = await userApi();
+    await unwrap(api.provider.DELETE("/admin/providers/{provider_id}/claim-invitation", { params: { path: { provider_id: id } } }));
+    refresh();
+    return getT(locale)("owner.inviteRevoked");
+  });
 }
