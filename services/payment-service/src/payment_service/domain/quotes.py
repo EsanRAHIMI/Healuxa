@@ -61,15 +61,39 @@ def platform_fee_line(base_minor: int) -> Line | None:
     return _line("platform_fee", fee, "healuxa", None, description=platform_fee_label())
 
 
-def appointment_lines(professional_minor: int, facility_minor: int, provider_id: str, facility_id: str | None) -> list[Line]:
+def appointment_lines(
+    professional_minor: int,
+    facility_minor: int,
+    provider_id: str,
+    facility_id: str | None,
+    business_share_bps: int | None = None,
+) -> list[Line]:
+    """Split the service price the patient pays (professional + facility fee) three ways.
+
+    Healuxa's commission (``platform_fee_bps``, 10% by default) is taken out of the price, not added to
+    it. The business receives ``business_share_bps`` of the remainder when the doctor and the business
+    have an accepted agreement, otherwise a share in proportion to the facility fee; the doctor
+    receives the rest.
+    """
+    price = professional_minor + facility_minor
+    if price <= 0:
+        return []
+    commission = min(price, apply_bps(price, settings.platform_fee_bps) + settings.platform_fee_fixed_minor)
+    remainder = price - commission
+    if not facility_id:
+        business = 0
+    elif business_share_bps is not None:
+        business = apply_bps(remainder, business_share_bps)
+    else:
+        business = (remainder * facility_minor * 2 + price) // (2 * price)  # proportional, rounded half-up
+    doctor = remainder - business
     lines = []
-    if professional_minor:
-        lines.append(_line("professional_fee", professional_minor, "provider", provider_id))
-    if facility_minor:
-        lines.append(_line("facility_fee", facility_minor, "facility" if facility_id else "provider", facility_id or provider_id))
-    fee = platform_fee_line(professional_minor + facility_minor)
-    if fee:
-        lines.append(fee)
+    if doctor:
+        lines.append(_line("professional_fee", doctor, "provider", provider_id))
+    if business:
+        lines.append(_line("facility_fee", business, "facility", facility_id))
+    if commission:
+        lines.append(_line("platform_fee", commission, "healuxa", None, description=platform_fee_label()))
     return lines
 
 
@@ -104,7 +128,13 @@ async def _appointment_quote(db: AsyncSession, principal: Principal, subject_id:
         raise unprocessable("Offering has no fixed price; a staff quote is required", "subject_id")
     if offering.currency != settings.currency:
         raise unprocessable(f"Only {settings.currency} is supported", "currency")
-    lines = appointment_lines(offering.professional_fee_minor, offering.facility_fee_minor or 0, offering.provider_id, offering.facility_id)
+    share = None
+    if offering.facility_id:
+        try:
+            share = await get_catalog().agreed_business_share(principal.tenant_id, offering.facility_id, offering.provider_id)
+        except CatalogUnavailable:
+            raise unprocessable("Catalog temporarily unavailable; retry") from None
+    lines = appointment_lines(offering.professional_fee_minor, offering.facility_fee_minor or 0, offering.provider_id, offering.facility_id, share)
     return {
         "user_id": principal.user_id,
         "lines": lines,

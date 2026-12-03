@@ -44,7 +44,7 @@ async def test_valid_signed_event_is_applied(client: AsyncClient, gateway, catal
     assert response.status_code == 204
     assert await _status(client, payment["id"], user) == "succeeded"
     succeeded = await outbox("payment.succeeded")
-    assert succeeded[0]["payload"]["subject_type"] == "appointment" and succeeded[0]["payload"]["amount"]["amount_minor"] == 77_175
+    assert succeeded[0]["payload"]["subject_type"] == "appointment" and succeeded[0]["payload"]["amount"]["amount_minor"] == 73_500
 
 
 async def test_invalid_signature_is_rejected_and_not_recorded(client: AsyncClient, gateway, catalog) -> None:

@@ -224,6 +224,33 @@ class FacilityInvitation(Base):
     accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
+class CommissionProposal(Base):
+    """A proposed business share for a doctor–business pair, and its decision (the shared history)."""
+
+    __tablename__ = "commission_proposals"
+    __table_args__ = (
+        CheckConstraint("business_share_bps BETWEEN 0 AND 10000", name="ck_commission_share"),
+        CheckConstraint("proposed_by_side IN ('facility', 'provider')", name="ck_commission_side"),
+        CheckConstraint("status IN ('pending', 'accepted', 'declined', 'withdrawn', 'superseded')", name="ck_commission_status"),
+        Index("ix_commission_pair", "facility_id", "provider_id", "created_at"),
+        Index("uq_commission_pending", "facility_id", "provider_id", unique=True, postgresql_where=text("status = 'pending'")),
+    )
+
+    id: Mapped[str] = mapped_column(String(26), primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    facility_id: Mapped[str] = mapped_column(String(26), ForeignKey("facilities.id", ondelete="CASCADE"), nullable=False)
+    provider_id: Mapped[str] = mapped_column(String(26), ForeignKey("providers.id", ondelete="CASCADE"), nullable=False)
+    business_share_bps: Mapped[int] = mapped_column(Integer, nullable=False)
+    proposed_by_side: Mapped[str] = mapped_column(String(16), nullable=False)
+    proposed_by: Mapped[str] = mapped_column(String(36), nullable=False)
+    note: Mapped[str | None] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, server_default="pending")
+    decided_by: Mapped[str | None] = mapped_column(String(36))
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    decision_note: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class Affiliation(Base):
     __tablename__ = "affiliations"
     __table_args__ = (
