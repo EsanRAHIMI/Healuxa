@@ -93,6 +93,7 @@ Compose marks every **required** variable as `${VAR:?}`, so the stack refuses to
 | `SELLER_LEGAL_NAME`, `SELLER_ADDRESS`, `SELLER_TRN`, `TAX_CONFIG_REVIEWED`, `PLATFORM_FEE_BPS`, `PLATFORM_FEE_FIXED_MINOR` | empty, `false`, `0`, `0` | Invoices and fees; set these before real transactions |
 | `SUPPORT_EMAIL`, `SUPPORT_PHONE`, `SUPPORT_WHATSAPP` | empty | Contact details shown on the site |
 | `APP_VERSION` | empty | Build label shown in health output |
+| `SUPERADMIN_EMAILS` | empty | Comma-separated e-mails of the super admins (full admin console at `/admin`). Applied when identity-service starts; the account must already exist. Empty leaves roles unchanged. |
 
 Leave `JWT_PRIVATE_KEY_PEM` **absent**, not empty, so identity uses its database-managed signing keys.
 
@@ -104,7 +105,7 @@ Leave `JWT_PRIVATE_KEY_PEM` **absent**, not empty, so identity uses its database
 
   | Service | Head |
   |---|---|
-  | identity-service | `0017_public_profiles` |
+  | identity-service | `0018_admin_console` |
   | provider-service | `0003_catalog_import` |
   | transformation-engine | `0007_care_orchestration` |
   | notification-service | `0002_delivery_secret_params` |

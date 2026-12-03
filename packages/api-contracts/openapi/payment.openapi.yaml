@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Healuxa Payment Service API
-  version: 3.4.0
+  version: 3.5.0
   description: >
     Payments Open Host Service — money ledger source of truth. Owns payment quotes, payments
     (authorisation, capture, void), refunds, disputes, a double-entry ledger, settlement imports,
@@ -81,6 +81,21 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Quote" }
         "404": { $ref: "./_shared/components.yaml#/components/responses/NotFound" }
+  /payments/summary:
+    get:
+      operationId: getPaymentsSummary
+      summary: Platform payment totals for the admin dashboard (payments:manage or finance:reconcile)
+      tags: [payments]
+      x-required-permission: payments:read
+      parameters:
+        - { name: days, in: query, schema: { type: integer, minimum: 1, maximum: 366, default: 30 } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PaymentsSummary" }
+        "403": { $ref: "./_shared/components.yaml#/components/responses/Forbidden" }
   /payments:
     get:
       operationId: listPayments
@@ -479,6 +494,32 @@ components:
         application/json:
           schema: { $ref: "./_shared/components.yaml#/components/schemas/Error" }
   schemas:
+    PaymentsSummary:
+      type: object
+      required: [days, totals, by_status, daily_captured]
+      properties:
+        days: { type: integer }
+        totals:
+          type: array
+          items:
+            type: object
+            required: [currency, payments, captured_minor, refunded_minor, net_minor]
+            properties:
+              currency: { type: string }
+              payments: { type: integer }
+              captured_minor: { type: integer }
+              refunded_minor: { type: integer }
+              net_minor: { type: integer }
+        by_status: { type: object, additionalProperties: { type: integer } }
+        daily_captured:
+          type: array
+          items:
+            type: object
+            required: [date, currency, captured_minor]
+            properties:
+              date: { type: string, format: date }
+              currency: { type: string }
+              captured_minor: { type: integer }
     SubjectType:
       type: string
       enum: [appointment, concierge_case, membership]

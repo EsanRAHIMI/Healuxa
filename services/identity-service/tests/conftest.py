@@ -25,6 +25,7 @@ _TRUNCATE_SQL = text(
         password_reset_tokens,
         idempotency_records,
         login_history,
+        admin_audit_log,
         user_roles,
         sessions,
         credentials,

@@ -32,6 +32,9 @@ class Settings(ServiceSettings):
     notification_service_url: str = "http://localhost:8022"
     service_auth_client_id: str = "healuxa-internal"
     service_auth_client_secret: str = "dev-service-secret-change-me"
+    # Comma-separated e-mails of the system's super admins. When it lists e-mails, the superadmin role is
+    # given to exactly these accounts at start-up (and taken from anyone else). Unset or empty: unchanged.
+    superadmin_emails: str | None = None
 
 
 settings = Settings()

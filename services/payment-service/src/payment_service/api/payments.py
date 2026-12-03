@@ -6,13 +6,13 @@ identity permissions, and delegates to domain/* which owns state, processor call
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Body, Depends, Header, Query, Response
 from healuxa_py_common.middleware.auth import Principal
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import select
+from sqlalchemy import Date, cast, func, literal_column, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from payment_service.api.deps import get_db, require_permission
@@ -20,7 +20,7 @@ from payment_service.config import settings
 from payment_service.domain import payments as flow
 from payment_service.domain import quotes as quote_flow
 from payment_service.domain import refunds as refund_flow
-from payment_service.domain.access import bad_request, can_see_payment, is_manager, not_found, unprocessable
+from payment_service.domain.access import bad_request, can_see_payment, forbidden, is_finance, is_manager, not_found, unprocessable
 from payment_service.infra.db import SessionLocal
 from payment_service.infra.models import Payment, Refund
 
@@ -108,6 +108,47 @@ async def get_payment_quote(
     quote = await quote_flow.get_quote_for(db, principal, quote_id)
     used = await db.scalar(select(Payment.id).where(Payment.quote_id == quote.id)) is not None
     return quote_flow.quote_view(quote, used=used)
+
+
+@router.get("/payments/summary")
+async def payments_summary(
+    db: Annotated[AsyncSession, Depends(get_db)],
+    principal: Annotated[Principal, Depends(require_permission("payments:read"))],
+    days: Annotated[int, Query(ge=1, le=366)] = 30,
+) -> dict:
+    """Platform totals for the admin dashboard (payments:manage or finance:reconcile): per currency
+    captured, refunded and net amounts, counts per status, and daily captured amounts (Dubai days)."""
+    if not (is_manager(principal) or is_finance(principal)):
+        raise forbidden("payments:manage or finance:reconcile is required")
+    since = datetime.now(timezone.utc) - timedelta(days=days)
+    tenant = Payment.tenant_id == principal.tenant_id
+    totals = (await db.execute(
+        select(
+            Payment.currency,
+            func.count(),
+            func.coalesce(func.sum(Payment.amount_captured_minor), 0),
+            func.coalesce(func.sum(Payment.amount_refunded_minor), 0),
+        ).where(tenant, Payment.created_at >= since).group_by(Payment.currency)
+    )).all()
+    by_status = dict((await db.execute(
+        select(Payment.status, func.count()).where(tenant, Payment.created_at >= since).group_by(Payment.status)
+    )).all())
+    day = cast(func.timezone(literal_column("'Asia/Dubai'"), Payment.captured_at), Date)
+    daily = (await db.execute(
+        select(day, Payment.currency, func.sum(Payment.amount_captured_minor))
+        .where(tenant, Payment.captured_at.is_not(None), Payment.captured_at >= since)
+        .group_by(day, Payment.currency)
+        .order_by(day)
+    )).all()
+    return {
+        "days": days,
+        "totals": [
+            {"currency": c, "payments": int(n), "captured_minor": int(cap), "refunded_minor": int(ref), "net_minor": int(cap) - int(ref)}
+            for c, n, cap, ref in totals
+        ],
+        "by_status": {k: int(v) for k, v in by_status.items()},
+        "daily_captured": [{"date": d.isoformat(), "currency": c, "captured_minor": int(v or 0)} for d, c, v in daily],
+    }
 
 
 @router.get("/payments")

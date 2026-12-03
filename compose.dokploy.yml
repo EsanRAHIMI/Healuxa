@@ -171,6 +171,8 @@ services:
       MFA_ISSUER: Healuxa
       JWT_ISSUER: ${JWT_ISSUER:-https://api.healuxa.ae}
       NOTIFICATION_SERVICE_URL: http://notification-service:8022
+      # Comma-separated e-mails of the super admins (full admin console); empty leaves roles unchanged.
+      SUPERADMIN_EMAILS: ${SUPERADMIN_EMAILS:-}
       WEB_CONCURRENCY: '1'
     expose:
     - '8001'
