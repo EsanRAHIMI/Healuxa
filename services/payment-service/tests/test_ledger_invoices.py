@@ -26,11 +26,12 @@ async def test_capture_ledger_separates_revenue_tax_and_balances(client: AsyncCl
     for line in ledger["data"]:
         by_account[line["account"]] = by_account.get(line["account"], 0) + line["credit_minor"] - line["debit_minor"]
     assert by_account == {
-        "processor_clearing": -77_175,
-        "provider_revenue": 50_000,
-        "facility_revenue": 20_000,
-        "healuxa_revenue": 3_500,
-        "vat_payable": 3_675,
+        # The patient pays the 700.00 price + VAT; Healuxa's 10% comes out of the price.
+        "processor_clearing": -73_500,
+        "provider_revenue": 45_000,
+        "facility_revenue": 18_000,
+        "healuxa_revenue": 7_000,
+        "vat_payable": 3_500,
     }
     provider_line = next(line for line in ledger["data"] if line["account"] == "provider_revenue")
     assert provider_line["payee_id"] == paid["offering"].provider_id
@@ -94,12 +95,12 @@ async def test_invoice_and_credit_note_documents(client: AsyncClient, gateway, c
     assert kinds == [("credit_note", "HLX-CN-000001"), ("invoice", "HLX-INV-000001")]
     invoice = next(i for i in invoices if i["kind"] == "invoice")
     credit = next(i for i in invoices if i["kind"] == "credit_note")
-    assert invoice["total"]["amount_minor"] == 77_175 and invoice["tax"]["amount_minor"] == 3_675
+    assert invoice["total"]["amount_minor"] == 73_500 and invoice["tax"]["amount_minor"] == 3_500
     assert invoice["seller"]["trn"] == "TRN-PENDING"
     assert credit["total"]["amount_minor"] == 10_000 and credit["original_invoice_id"] == invoice["id"]
     assert credit["subtotal"]["amount_minor"] + credit["tax"]["amount_minor"] == 10_000
     doc = await client.get(f"/v1/invoices/{invoice['id']}/document", headers=customer(user))
-    assert doc.status_code == 200 and "Tax Invoice" in doc.text and "HLX-INV-000001" in doc.text and "AED 771.75" in doc.text
+    assert doc.status_code == 200 and "Tax Invoice" in doc.text and "HLX-INV-000001" in doc.text and "AED 735.00" in doc.text
     assert doc.headers["cache-control"] == "private, no-store"
     assert (await client.get(f"/v1/invoices/{invoice['id']}", headers=customer(new_id()))).status_code == 404
     assert (await client.get(f"/v1/invoices/{invoice['id']}/document", headers=customer(new_id()))).status_code == 404

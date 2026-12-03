@@ -1,11 +1,13 @@
 """Read-only port to provider-service's published catalog (OHS ``GET /v1/services/{id}``).
 
 Prices for bookings come from here, server side — never from the client. Only the public offering
-view is used, so no credentials are needed and no provider-service database is touched.
+view is used for prices; the doctor–business commission agreement (not public) is read from the internal
+API with a service token.
 """
 
 from __future__ import annotations
 
+import time
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -33,6 +35,11 @@ class Offering:
 class Catalog(Protocol):
     async def get_offering(self, service_id: str) -> Offering | None: ...
 
+    async def agreed_business_share(self, tenant_id: str, facility_id: str, provider_id: str) -> int | None:
+        """The doctor–business agreement's business share (basis points of the remainder after Healuxa's
+        commission), or None when the pair has no accepted agreement."""
+        ...
+
 
 def offering_from_contract(body: dict) -> Offering:
     def minor(money: dict | None) -> int | None:
@@ -57,6 +64,8 @@ def offering_from_contract(body: dict) -> Offering:
 class HttpCatalog:
     def __init__(self, base_url: str, *, timeout: float = 5.0, transport: httpx.AsyncBaseTransport | None = None) -> None:
         self._base_url = base_url.rstrip("/")
+        self._token: str | None = None
+        self._token_expires = 0.0
         self._timeout = timeout
         self._transport = transport
 
@@ -71,6 +80,38 @@ class HttpCatalog:
         if response.status_code != 200:
             raise CatalogUnavailable(f"provider-service returned {response.status_code}")
         return offering_from_contract(response.json())
+
+    async def agreed_business_share(self, tenant_id: str, facility_id: str, provider_id: str) -> int | None:
+        # Commercial terms are not public: read them from provider-service's internal API with a service token.
+        try:
+            async with httpx.AsyncClient(timeout=self._timeout, transport=self._transport) as client:
+                token = await self._service_token(client)
+                response = await client.get(
+                    f"{self._base_url}/v1/internal/commissions/agreed",
+                    params={"tenant_id": tenant_id, "facility_id": facility_id, "provider_id": provider_id},
+                    headers={"Authorization": f"Bearer {token}"},
+                )
+        except httpx.HTTPError:
+            raise CatalogUnavailable("provider-service unreachable") from None
+        if response.status_code != 200:
+            raise CatalogUnavailable(f"provider-service returned {response.status_code} for commissions")
+        share = response.json().get("business_share_bps")
+        return int(share) if share is not None else None
+
+    async def _service_token(self, client: httpx.AsyncClient) -> str:
+        now = time.monotonic()
+        if self._token and now < self._token_expires:
+            return self._token
+        response = await client.post(
+            settings.identity_service_token_url,
+            headers={"X-Service-Client-Id": settings.service_auth_client_id, "X-Service-Client-Secret": settings.service_auth_client_secret},
+        )
+        if response.status_code != 200:
+            raise CatalogUnavailable(f"service token request returned {response.status_code}")
+        body = response.json()
+        self._token = str(body["access_token"])
+        self._token_expires = now + max(int(body.get("expires_in", 300)) - 30, 1)
+        return self._token
 
 
 _catalog: Catalog | None = None

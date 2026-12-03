@@ -32,6 +32,7 @@ export default async function ProviderPortalLayout({ children, params }: { child
             { href: `${base}/credentials`, label: t("pp.credentials") },
             { href: `${base}/affiliations`, label: t("pp.affiliations") },
             { href: `${base}/services`, label: t("pp.services") },
+            { href: `${base}/commissions`, label: t("commission.title") },
             { href: `${base}/availability`, label: t("pp.availability") },
             { href: `${base}/bookings`, label: t("bookings.calendar") },
             { href: `${base}/referrals`, label: t("referrals.portal.pageTitle") },

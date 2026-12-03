@@ -313,7 +313,7 @@
         },
         "fees": {
           "title": "Fees and payments",
-          "body": "Prices show the professional fee and the facility fee. Taxes and any platform fees are shown before payment. Cancellation and refund rules are shown before you confirm."
+          "body": "Prices show the professional fee and the facility fee. The price already includes Healuxa's service commission; no platform fee is added on top. Taxes are shown before payment. Cancellation and refund rules are shown before you confirm."
         },
         "liability": {
           "title": "Liability",
@@ -417,7 +417,7 @@
     "verifiedCredentialsExplainer": "Healuxa checked these credentials with the issuing health authority. Verification confirms registration status only; it is not an endorsement of clinical outcomes."
   },
   "payment": {
-    "feeBreakdownExplainer": "The total is the clinician’s professional fee plus the facility fee. Taxes and any platform fees, if applicable, are shown before you pay.",
+    "feeBreakdownExplainer": "The total is the listed price of the service, which already includes Healuxa's service commission. VAT, if applicable, is shown before you pay.",
     "professionalFee": "Professional fee",
     "facilityFee": "Facility fee",
     "total": "Total",
@@ -2131,5 +2131,44 @@
     "changesRequested": "Sent back with the fields to correct.",
     "missingLabel": "Still needed",
     "fieldRequired": "Required to send for review."
+  },
+  "commission": {
+    "title": "Commissions",
+    "leadBusiness": "How each service price is shared with the doctors who work here. Healuxa's commission is a fixed {pct} of the price; you agree the rest with each doctor. Changes take effect only when the other side accepts.",
+    "leadDoctor": "How each service price is shared with the businesses you work at. Healuxa's commission is a fixed {pct} of the price; you agree the rest with each business. Changes take effect only when the other side accepts.",
+    "leadStaff": "Agreements between this doctor and the businesses they work at, with every proposal and decision.",
+    "none": "No agreements yet",
+    "noneBody": "An agreement appears here once a doctor is linked to a business.",
+    "noAgreement": "No agreement yet — the remainder is split in proportion to each service's doctor and business fees.",
+    "agreedSince": "Agreed {date}",
+    "businessShare": "Business {pct}",
+    "doctorShare": "Doctor {pct}",
+    "example": "Example for a {price} service: Healuxa {healuxa}, business {business}, doctor {doctor}.",
+    "pendingTitle": "The {side} proposes: business {pct} of the remainder",
+    "waitingOther": "Waiting for the other side to answer.",
+    "accept": "Accept",
+    "decline": "Decline",
+    "withdraw": "Withdraw",
+    "proposeTitle": "Propose a new split",
+    "businessPct": "Business share (%)",
+    "businessPctHint": "Share of what remains after Healuxa's {pct}. The doctor receives the rest.",
+    "note": "Note for the other side",
+    "proposeHint": "The other side must accept before it applies. Until then the current agreement stays in force.",
+    "send": "Send proposal",
+    "errPct": "Enter a percentage from 0 to 100.",
+    "proposed": "Proposal sent to the other side.",
+    "done_accept": "Accepted. The new split applies to new bookings.",
+    "done_decline": "Declined. The current split stays in force.",
+    "done_withdraw": "Proposal withdrawn.",
+    "alreadyDecided": "This proposal has already been answered.",
+    "history": "History ({count})",
+    "historyLine": "{side} proposed business {pct}",
+    "side_facility": "business",
+    "side_provider": "doctor",
+    "status_pending": "Waiting",
+    "status_accepted": "Accepted",
+    "status_declined": "Declined",
+    "status_withdrawn": "Withdrawn",
+    "status_superseded": "Replaced"
   }
 }

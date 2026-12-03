@@ -13,6 +13,7 @@ from sqlalchemy import text
 
 from provider_service.api.admin import router as admin_router
 from provider_service.api.catalog import router as catalog_router
+from provider_service.api.commissions import router as commissions_router
 from provider_service.api.facilities import router as facilities_router
 from provider_service.api.imports import router as imports_router
 from provider_service.api.internal import records_router as internal_records_router
@@ -50,6 +51,7 @@ def create_app() -> FastAPI:
     app.include_router(providers_router)
     app.include_router(facilities_router)
     app.include_router(catalog_router)
+    app.include_router(commissions_router)
     app.include_router(internal_router)
     app.include_router(internal_records_router)
     app.include_router(admin_router)

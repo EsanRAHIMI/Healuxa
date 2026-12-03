@@ -31,8 +31,8 @@ async def test_appointment_quote_is_priced_server_side(client: AsyncClient, cata
     appointment, offering = await booked_appointment(catalog, user)
     quote = await quote_for(client, user, appointment)
     assert [line["code"] for line in quote["lines"]] == ["professional_fee", "facility_fee", "platform_fee"]
-    assert quote["subtotal"] == {"amount_minor": 73_500, "currency": "AED"}
-    assert quote["tax"]["amount_minor"] == 3_675 and quote["total"]["amount_minor"] == 77_175
+    assert quote["subtotal"] == {"amount_minor": 70_000, "currency": "AED"}  # the listed price; commission is inside it
+    assert quote["tax"]["amount_minor"] == 3_500 and quote["total"]["amount_minor"] == 73_500
     assert quote["provider_id"] == offering.provider_id and quote["tax_status"] == "pending_accountant_review"
     assert quote["lines"][0]["payee_id"] == offering.provider_id
 
@@ -160,11 +160,11 @@ async def test_manual_capture_flow(client: AsyncClient, gateway, catalog) -> Non
     assert early.status_code == 409  # not authorised yet
     await pi_event(client, gateway, pi, "authorized")
     held = await ok(await client.get(f"/v1/payments/{payment['id']}", headers=customer(user)))
-    assert held["status"] == "authorized" and held["amount_authorized_minor"] == 77_175 and held["amount_captured_minor"] == 0
+    assert held["status"] == "authorized" and held["amount_authorized_minor"] == 73_500 and held["amount_captured_minor"] == 0
     assert [e["payload"]["payment_id"] for e in await outbox("payment.authorized")] == [payment["id"]]
     assert (await client.post(f"/v1/payments/{payment['id']}/capture", headers=customer(user))).status_code == 403
     captured = await ok(await client.post(f"/v1/payments/{payment['id']}/capture", headers=staff()))
-    assert captured["status"] == "succeeded" and captured["amount_captured_minor"] == 77_175
+    assert captured["status"] == "succeeded" and captured["amount_captured_minor"] == 73_500
     again = await ok(await client.post(f"/v1/payments/{payment['id']}/capture", headers=staff()))
     assert again["status"] == "succeeded" and len(await outbox("payment.succeeded")) == 1
 
@@ -216,7 +216,7 @@ async def test_appointment_declined_voids_or_refunds(client: AsyncClient, gatewa
 
 async def test_payment_config_discloses_fees_and_never_secret_key(client: AsyncClient) -> None:
     config = await ok(await client.get("/v1/payments/config"))
-    assert config["platform_fee"]["rate_bps"] == 500 and "5%" in config["platform_fee"]["label"]
+    assert config["platform_fee"]["rate_bps"] == 1000 and "10%" in config["platform_fee"]["label"]
     assert config["tax"]["status"] == "pending_accountant_review" and config["live_mode"] is False
     assert config["publishable_key"].startswith("pk_test_")
     assert "sk_" not in str(config) and "whsec" not in str(config)
@@ -239,7 +239,7 @@ async def test_appointment_cancellation_refunds_per_party_and_policy(client: Asy
     await appointment_event("appointment.cancelled", {**by_customer["appointment"], "cancelled_at": datetime.now(UTC).isoformat(),
                                                       "party": "customer", "reason": "changed_mind"})
     partial = await ok(await client.get(f"/v1/payments/{by_customer['payment']['id']}", headers=customer(user)))
-    assert partial["status"] == "partially_refunded" and partial["amount_refunded_minor"] == 38_588
+    assert partial["status"] == "partially_refunded" and partial["amount_refunded_minor"] == 36_750
     by_provider = await paid_appointment(client, gateway, catalog, user, hours_ahead=2)
     await appointment_event("appointment.cancelled", {**by_provider["appointment"], "cancelled_at": datetime.now(UTC).isoformat(),
                                                       "party": "provider", "reason": "sick"})
@@ -265,3 +265,14 @@ async def test_expired_booking_releases_hold_and_reschedule_moves_payment(client
     await pi_event(client, gateway, last_pi(gateway), "authorized")
     await appointment_event("appointment.expired", {**other, "expired_at": datetime.now(UTC).isoformat()})
     assert (await ok(await client.get(f"/v1/payments/{p2['id']}", headers=customer(user))))["status"] == "canceled"
+
+
+async def test_agreed_commission_split_is_used_in_the_quote(client: AsyncClient, catalog) -> None:
+    """The doctor–business agreement (business share of what remains after Healuxa's 10%) prices the quote."""
+    user = new_id()
+    appointment, offering = await booked_appointment(catalog, user)
+    catalog.shares = {(offering.facility_id, offering.provider_id): 4_000}
+    quote = await quote_for(client, user, appointment)
+    nets = {line["code"]: line["net_minor"] for line in quote["lines"]}
+    assert nets == {"professional_fee": 37_800, "facility_fee": 25_200, "platform_fee": 7_000}
+    assert quote["subtotal"]["amount_minor"] == 70_000

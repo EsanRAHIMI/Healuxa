@@ -56,6 +56,11 @@ class FakeCatalog:
     async def get_offering(self, service_id: str) -> Offering | None:
         return self.offerings.get(service_id)
 
+    shares: dict[tuple[str, str], int]
+
+    async def agreed_business_share(self, tenant_id: str, facility_id: str, provider_id: str) -> int | None:
+        return getattr(self, "shares", {}).get((facility_id, provider_id))
+
 
 def envelope(event_type: str, payload: dict[str, Any], *, tenant_id: str = "healuxa-dubai") -> dict[str, Any]:
     return {"event_id": new_id(), "type": event_type, "version": 1, "tenant_id": tenant_id, "producer": "test", "payload": payload,

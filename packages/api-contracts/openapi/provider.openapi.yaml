@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Healuxa Provider Service API
-  version: 3.8.0
+  version: 3.9.0
   description: >
     Provider & Catalog Open Host Service. Owns typed providers, their professional credentials and
     verification, facilities (clinics/hospitals) and branches, provider–facility affiliations, the
@@ -25,6 +25,7 @@ servers:
 security:
   - bearerAuth: []
 tags:
+  - name: commissions
   - name: providers
   - name: credentials
   - name: facilities
@@ -494,6 +495,74 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Facility" }
         "404": { $ref: "./_shared/components.yaml#/components/responses/NotFound" }
+  /commissions:
+    get:
+      operationId: listCommissions
+      summary: Doctor–business commission agreements of a business (admins, billing) or a doctor (owner); Healuxa staff see any
+      tags: [commissions]
+      x-required-permission: providers:onboard
+      parameters:
+        - { name: facility_id, in: query, schema: { type: string, maxLength: 36 } }
+        - { name: provider_id, in: query, schema: { type: string, maxLength: 36 } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { type: array, items: { $ref: "#/components/schemas/CommissionAgreement" } }
+        "403": { $ref: "./_shared/components.yaml#/components/responses/Forbidden" }
+        "422": { $ref: "./_shared/components.yaml#/components/responses/Unprocessable" }
+  /commissions/proposals:
+    post:
+      operationId: proposeCommission
+      summary: Propose the business's share of what remains after Healuxa's commission; the other side must accept
+      tags: [commissions]
+      x-required-permission: providers:onboard
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CommissionProposalInput" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CommissionAgreement" }
+        "403": { $ref: "./_shared/components.yaml#/components/responses/Forbidden" }
+        "409": { $ref: "./_shared/components.yaml#/components/responses/Conflict" }
+        "422": { $ref: "./_shared/components.yaml#/components/responses/Unprocessable" }
+  /commissions/proposals/{proposal_id}/{action}:
+    parameters:
+      - { name: proposal_id, in: path, required: true, schema: { type: string, pattern: "^[A-Za-z0-9-]{10,36}$" } }
+      - { name: action, in: path, required: true, schema: { type: string, enum: [accept, decline, withdraw] } }
+    post:
+      operationId: decideCommission
+      summary: The other side accepts or declines; the proposing side may withdraw while pending
+      tags: [commissions]
+      x-required-permission: providers:onboard
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                note: { type: string, maxLength: 1000 }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CommissionAgreement" }
+        "403": { $ref: "./_shared/components.yaml#/components/responses/Forbidden" }
+        "404": { $ref: "./_shared/components.yaml#/components/responses/NotFound" }
+        "409": { $ref: "./_shared/components.yaml#/components/responses/Conflict" }
   /facilities/{facility_id}/submit:
     parameters:
       - $ref: "#/components/parameters/FacilityId"
@@ -1102,6 +1171,45 @@ components:
       required: true
       schema: { $ref: "./_shared/components.yaml#/components/schemas/Id" }
   schemas:
+    CommissionProposalInput:
+      type: object
+      additionalProperties: false
+      required: [facility_id, provider_id, business_share_bps]
+      properties:
+        facility_id: { type: string, minLength: 10, maxLength: 36 }
+        provider_id: { type: string, minLength: 10, maxLength: 36 }
+        business_share_bps: { type: integer, minimum: 0, maximum: 10000, description: "Business share, in basis points, of what remains after Healuxa's commission." }
+        note: { type: string, maxLength: 1000 }
+        as_side: { type: string, enum: [facility, provider] }
+    CommissionProposal:
+      type: object
+      required: [id, facility_id, provider_id, business_share_bps, proposed_by_side, proposed_by, note, status, decided_by, decided_at, decision_note, created_at]
+      properties:
+        id: { type: string }
+        facility_id: { type: string }
+        provider_id: { type: string }
+        business_share_bps: { type: integer }
+        proposed_by_side: { type: string, enum: [facility, provider] }
+        proposed_by: { type: string }
+        note: { type: [string, "null"] }
+        status: { type: string, enum: [pending, accepted, declined, withdrawn, superseded] }
+        decided_by: { type: [string, "null"] }
+        decided_at: { type: [string, "null"], format: date-time }
+        decision_note: { type: [string, "null"] }
+        created_at: { type: string, format: date-time }
+    CommissionAgreement:
+      type: object
+      required: [facility_id, facility_name, provider_id, provider_name, business_share_bps, agreed_at, pending, history, my_sides]
+      properties:
+        facility_id: { type: string }
+        facility_name: { type: string }
+        provider_id: { type: string }
+        provider_name: { type: string }
+        business_share_bps: { type: [integer, "null"], description: The accepted share; null when none is agreed yet. }
+        agreed_at: { type: [string, "null"], format: date-time }
+        pending: { oneOf: [{ $ref: "#/components/schemas/CommissionProposal" }, { type: "null" }] }
+        history: { type: array, items: { $ref: "#/components/schemas/CommissionProposal" } }
+        my_sides: { type: array, items: { type: string, enum: [facility, provider] } }
     SchedulingContext:
       type: object
       additionalProperties: false
