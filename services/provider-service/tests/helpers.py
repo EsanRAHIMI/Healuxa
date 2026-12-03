@@ -111,6 +111,7 @@ async def create_verified_facility(client: AsyncClient, admin: str, **overrides)
         201,
     )
     await ok(await client.post(f"/v1/facilities/{facility['id']}/review", json={"decision": "verify"}, headers=staff()))
+    await ok(await client.patch(f"/v1/facilities/{facility['id']}", json={"booking_enabled": True}, headers=user(admin)))
     branch = await ok(
         await client.post(f"/v1/facilities/{facility['id']}/branches", json=BRANCH_BODY, headers=user(admin)), 201
     )

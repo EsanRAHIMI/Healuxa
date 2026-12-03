@@ -5,6 +5,7 @@ from typing import Any
 
 from healuxa_py_common.events.outbox_sql import outbox_table
 from sqlalchemy import (
+    Boolean,
     CheckConstraint,
     Date,
     DateTime,
@@ -120,12 +121,23 @@ class Facility(Base):
     type: Mapped[str] = mapped_column(String(32), nullable=False)
     name: Mapped[str] = mapped_column(String(200), nullable=False)
     description: Mapped[dict[str, str]] = mapped_column(JSONB, nullable=False, server_default=text("'{}'::jsonb"))
-    license_authority: Mapped[str] = mapped_column(String(64), nullable=False)
-    license_number: Mapped[str] = mapped_column(String(64), nullable=False)
+    # Required when the facility is submitted for review, not for the draft.
+    license_authority: Mapped[str | None] = mapped_column(String(64))
+    license_number: Mapped[str | None] = mapped_column(String(64))
+    # Private: the person responsible for this account (separate from sign-in and public contacts).
+    contact_email: Mapped[str | None] = mapped_column(String(320))
+    public_email: Mapped[str | None] = mapped_column(String(320))
+    city: Mapped[str | None] = mapped_column(String(100))
+    # Test profiles walk the whole flow but are never public, never bookable and emit no events.
+    is_test: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
+    booking_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
+    submitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Fields a reviewer asked to correct (request_changes).
+    review_fields: Mapped[list[str]] = mapped_column(JSONB, nullable=False, server_default=text("'[]'::jsonb"))
     website: Mapped[str | None] = mapped_column(String(300))
     phone: Mapped[str | None] = mapped_column(String(32))
     status: Mapped[str] = mapped_column(String(16), nullable=False, server_default="pending")
-    verification_status: Mapped[str] = mapped_column(String(16), nullable=False, server_default="unverified")
+    verification_status: Mapped[str] = mapped_column(String(24), nullable=False, server_default="unverified")
     review_note: Mapped[str | None] = mapped_column(Text)
     created_by: Mapped[str] = mapped_column(String(36), nullable=False)
     # Operator key from a catalogue import; a re-import with the same key updates this row.
@@ -181,6 +193,25 @@ class FacilityStaff(Base):
     user_id: Mapped[str] = mapped_column(String(36), primary_key=True, index=True)
     role: Mapped[str] = mapped_column(String(32), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class FacilityInvitation(Base):
+    """An e-mail invited to a facility role; accepted once, through a link carrying the token."""
+
+    __tablename__ = "facility_invitations"
+
+    id: Mapped[str] = mapped_column(String(26), primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    facility_id: Mapped[str] = mapped_column(String(26), ForeignKey("facilities.id", ondelete="CASCADE"), nullable=False, index=True)
+    email: Mapped[str] = mapped_column(String(320), nullable=False)
+    role: Mapped[str] = mapped_column(String(32), nullable=False)
+    token_hash: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, server_default="pending")
+    invited_by: Mapped[str] = mapped_column(String(36), nullable=False)
+    accepted_by: Mapped[str | None] = mapped_column(String(36))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class Affiliation(Base):

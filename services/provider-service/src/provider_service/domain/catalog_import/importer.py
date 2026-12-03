@@ -396,6 +396,8 @@ class CatalogImporter:
                 facility.review_note = f"Verified at catalogue import: {v['verification_ref']}"
                 if facility.status == "pending":
                     facility.status = "active"
+                # Operator-verified catalogue rows take bookings as soon as they are published.
+                facility.booking_enabled = True
                 changes["verified"] = v["verification_ref"]
             if changes:
                 facility.updated_at = _now()

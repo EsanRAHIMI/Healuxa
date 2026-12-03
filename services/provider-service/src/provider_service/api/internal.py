@@ -203,6 +203,8 @@ async def get_scheduling_context(
         and facility.status == "active"
         and facility.verification_status == "verified"
         and facility.content_license_accepted_at is not None
+        and facility.booking_enabled
+        and not facility.is_test
         and branch.status == "active"
         and affiliation_active
     )

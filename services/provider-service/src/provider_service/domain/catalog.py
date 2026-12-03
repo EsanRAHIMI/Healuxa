@@ -67,6 +67,7 @@ def _bookable(stmt):
             Facility.status == "active",
             Facility.verification_status == "verified",
             Facility.content_license_accepted_at.is_not(None),
+            Facility.is_test.is_(False),
         )
     )
 
