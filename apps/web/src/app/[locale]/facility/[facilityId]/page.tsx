@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { setBookingAction, submitFacilityAction, updateFacilityAction } from "@/actions/facility";
+import { AutoSave } from "@/components/forms/AutoSave";
 import { ContentLicenseField } from "@/components/forms/ContentLicenseField";
 import { CheckboxField, SubmitButton, TextField } from "@/components/forms/fields";
 import { Form } from "@/components/forms/Form";
@@ -10,6 +11,7 @@ import { FacilityFields } from "@/components/portal/FacilityFields";
 import { PracticeDashboard } from "@/components/portal/PracticeDashboard";
 import { Alert, ButtonLink, Card, Section } from "@/components/ui/primitives";
 import { userApi } from "@/lib/api";
+import { getCsrfToken } from "@/lib/csrf";
 import { getT, resolveLocale } from "@/lib/i18n";
 import { getFacilityAs } from "@/lib/portal";
 
@@ -26,6 +28,7 @@ export default async function FacilityOverview({ params, searchParams }: { param
   const facility = await getFacilityAs(facilityId);
   if (!facility) notFound();
   const sp = await searchParams;
+  const csrf = await getCsrfToken();
   const api = await userApi();
   const branches = await unwrap(api.provider.GET("/facilities/{facility_id}/branches", { params: { path: { facility_id: facility.id } } }))
     .then((r) => r.data)
@@ -93,9 +96,11 @@ export default async function FacilityOverview({ params, searchParams }: { param
               <TextField name="contact_email" type="email" label={t("biz.contactEmail")} hint={t("biz.contactEmailHint")} maxLength={320} defaultValue={facility.contact_email ?? ""} dir="ltr" />
               <TextField name="public_email" type="email" label={t("biz.publicEmail")} hint={t("biz.publicEmailHint")} maxLength={320} defaultValue={facility.public_email ?? ""} dir="ltr" />
             </div>
-            <FacilityFields locale={locale} facility={facility} />
-            <div className="mt-6">
+            <FacilityFields locale={locale} facility={facility} csrf={csrf} />
+            {/* Sticky on phones so "Save" is always reachable; auto-saves a few seconds after typing stops. */}
+            <div className="sticky bottom-[calc(3.875rem+env(safe-area-inset-bottom))] z-20 -mx-5 mt-6 flex flex-wrap items-center gap-4 border-t border-border bg-surface px-5 py-3 sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:p-0">
               <SubmitButton pendingLabel={t("common.saving")}>{t("biz.saveContinue")}</SubmitButton>
+              <AutoSave idleLabel={t("biz.autosaveIdle")} pendingLabel={t("biz.autosavePending")} savedLabel={t("biz.autosaveSaved")} />
             </div>
           </Form>
           <p className="mt-4 text-sm">

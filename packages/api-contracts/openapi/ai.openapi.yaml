@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Healuxa AI Orchestrator API
-  version: 3.4.0
+  version: 3.5.0
   description: >
     AI Execution context (Generic; Healuxa_DDD_Boundaries.md §3.18): an anti-corruption layer to the
     LLM provider (Anthropic Claude) with its own database. It has **no clinical authority**.
@@ -34,6 +34,38 @@ tags:
   - name: assistant
   - name: ai
 paths:
+  /ai/translate:
+    post:
+      operationId: suggestTranslation
+      summary: Suggested translations of business-profile text, to review before saving (profile managers only)
+      tags: [assistant]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [text, source, targets]
+              properties:
+                text: { type: string, minLength: 1, maxLength: 4000 }
+                source: { type: string, enum: [en, ar, fa] }
+                targets: { type: array, minItems: 1, maxItems: 2, items: { type: string, enum: [en, ar, fa] } }
+                keep: { type: array, maxItems: 10, items: { type: string }, description: Names to keep exactly as written. }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [translations, suggestion]
+                properties:
+                  translations: { type: object, additionalProperties: { type: string } }
+                  suggestion: { type: boolean }
+        "403": { $ref: "./_shared/components.yaml#/components/responses/Forbidden" }
+        "422": { $ref: "./_shared/components.yaml#/components/responses/Unprocessable" }
+        "503": { description: Translation is not configured or temporarily unavailable }
   /ai/sessions:
     post:
       operationId: createAiSession

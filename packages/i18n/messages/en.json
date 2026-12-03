@@ -2130,7 +2130,21 @@
     "pickFields": "Choose at least one field to correct.",
     "changesRequested": "Sent back with the fields to correct.",
     "missingLabel": "Still needed",
-    "fieldRequired": "Required to send for review."
+    "fieldRequired": "Required to send for review.",
+    "descriptionLabel": "About this business",
+    "descriptionHint": "Write in one language, then use “Suggest translations” and review the other tabs before saving. Names and addresses are kept as written.",
+    "suggestTranslations": "Suggest translations",
+    "suggesting": "Translating…",
+    "suggestedReview": "Suggested translations added (marked •). Review them before saving.",
+    "suggestFailed": "Translation is not available right now. You can type the other languages yourself.",
+    "suggestEmpty": "Write the text in this tab first.",
+    "autosaveIdle": "Changes are saved automatically.",
+    "autosavePending": "Unsaved changes…",
+    "autosaveSaved": "Saved.",
+    "mapHint": "Click the map to pin the branch, or use your current location.",
+    "mapLocate": "Use my location",
+    "mapLocating": "Finding your location…",
+    "mapDenied": "Location is not available. Click the map instead."
   },
   "commission": {
     "title": "Commissions",
