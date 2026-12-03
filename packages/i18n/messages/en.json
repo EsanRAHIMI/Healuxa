@@ -2128,6 +2128,8 @@
     "inviteOtherAccount": "You are signed in as {email}, not the invited address. You can still accept with this account.",
     "requestChanges": "Request changes",
     "pickFields": "Choose at least one field to correct.",
-    "changesRequested": "Sent back with the fields to correct."
+    "changesRequested": "Sent back with the fields to correct.",
+    "missingLabel": "Still needed",
+    "fieldRequired": "Required to send for review."
   }
 }

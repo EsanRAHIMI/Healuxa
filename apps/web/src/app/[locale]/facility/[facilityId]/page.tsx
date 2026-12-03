@@ -37,9 +37,9 @@ export default async function FacilityOverview({ params, searchParams }: { param
   const base = `/${locale}/facility/${facility.id}`;
   const steps: Step[] = [
     { key: "step1", done: true, current: false },
-    { key: "step2", done: profileDone && branches.length > 0, current: editable && !(profileDone && branches.length > 0), href: "#profile" },
-    { key: "step3", done: !editable, current: editable && profileDone && branches.length > 0, href: "#submit" },
-    { key: "step4", done: vs === "verified" && !!facility.booking_enabled, current: vs === "verified" && !facility.booking_enabled, href: "#booking" },
+    { key: "step2", done: profileDone && branches.length > 0, current: editable && !(profileDone && branches.length > 0), href: "#profile-title" },
+    { key: "step3", done: !editable, current: editable && profileDone && branches.length > 0, href: "#submit-title" },
+    { key: "step4", done: vs === "verified" && !!facility.booking_enabled, current: vs === "verified" && !facility.booking_enabled, href: "#booking-title" },
   ];
 
   return (
@@ -136,7 +136,7 @@ function StatusPanel({ facility, locale, branchesHref, hasBranch, profileDone }:
     tone = "warning";
     title = t("biz.st_changes");
     body = facility.review_note ?? "";
-    action = { href: "#profile", label: t("biz.fixAndResubmit") };
+    action = { href: "#profile-title", label: t("biz.fixAndResubmit") };
   } else if (vs === "rejected") {
     tone = "danger";
     title = t("biz.st_rejected");
@@ -148,11 +148,11 @@ function StatusPanel({ facility, locale, branchesHref, hasBranch, profileDone }:
     tone = "success";
     title = facility.booking_enabled ? t("biz.st_live") : t("biz.st_publishedNoBooking");
     body = facility.booking_enabled ? t("biz.st_liveBody") : t("biz.st_publishedNoBookingBody");
-    if (!facility.booking_enabled && !facility.is_test) action = { href: "#booking", label: t("biz.turnOnBooking") };
+    if (!facility.booking_enabled && !facility.is_test) action = { href: "#booking-title", label: t("biz.turnOnBooking") };
   } else if (!profileDone) {
     title = t("biz.st_draft");
     body = t("biz.st_needProfile");
-    action = { href: "#profile", label: t("biz.completeProfile") };
+    action = { href: "#profile-title", label: t("biz.completeProfile") };
   } else if (!hasBranch) {
     title = t("biz.st_draft");
     body = t("biz.st_needBranch");
@@ -160,7 +160,7 @@ function StatusPanel({ facility, locale, branchesHref, hasBranch, profileDone }:
   } else {
     title = t("biz.st_draft");
     body = t("biz.st_readyToSubmit");
-    action = { href: "#submit", label: t("biz.submit") };
+    action = { href: "#submit-title", label: t("biz.submit") };
   }
   return (
     <Alert tone={tone} className="mb-6" title={title} data-testid="status-panel">

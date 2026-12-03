@@ -1,6 +1,6 @@
 "use server";
 
-import { idempotencyHeader, unwrap, type FacilityType, type StaffRole, type TimeWindow } from "@healuxa/api-client";
+import { idempotencyHeader, isApiError, unwrap, type FacilityType, type StaffRole, type TimeWindow } from "@healuxa/api-client";
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 
@@ -63,12 +63,22 @@ export async function submitFacilityAction(_prev: FormState, fd: FormData): Prom
     const authority = str(fd, "license_authority");
     const number = str(fd, "license_number");
     const api = await userApi();
-    await unwrap(
-      api.provider.POST("/facilities/{facility_id}/submit", {
-        params: { path: { facility_id: str(fd, "facility_id") } },
-        body: { accept_content_license: true, ...(authority ? { license_authority: authority } : {}), ...(number ? { license_number: number } : {}) },
-      }),
-    );
+    try {
+      await unwrap(
+        api.provider.POST("/facilities/{facility_id}/submit", {
+          params: { path: { facility_id: str(fd, "facility_id") } },
+          body: { accept_content_license: true, ...(authority ? { license_authority: authority } : {}), ...(number ? { license_number: number } : {}) },
+        }),
+      );
+    } catch (error) {
+      // List every missing item by name (some, like branches, are not fields of this form).
+      if (isApiError(error) && error.status === 422 && error.fieldErrors.length) {
+        const names = error.fieldErrors.map((e) => t(`biz.field_${e.field}`));
+        const fieldErrors = Object.fromEntries(error.fieldErrors.map((e) => [e.field, t("biz.fieldRequired")]));
+        return { ok: false, message: t("biz.missing"), detail: names.join("، "), fieldErrors, at: Date.now() };
+      }
+      throw error;
+    }
     refresh();
     return t("biz.submitted");
   }, (locale) => ({ unprocessable: getT(locale)("biz.missing"), conflict: getT(locale)("fp.licenceTaken") }));

@@ -32,6 +32,11 @@ async def test_submit_reports_every_missing_field(client: AsyncClient) -> None:
     assert res.status_code == 422
     fields = {e["field"] for e in res.json()["errors"]}
     assert fields == {"license_authority", "license_number", "contact_email", "description", "branches"}
+    # What was entered is kept even when something else is missing.
+    res = await client.post(f"/v1/facilities/{draft['id']}/submit", json={"accept_content_license": True, "license_authority": "dha", "license_number": "KEEP-1"}, headers=user(owner))
+    assert res.status_code == 422
+    kept = await ok(await client.get(f"/v1/facilities/{draft['id']}", headers=user(owner)))
+    assert kept["license_number"] == "KEEP-1" and kept["verification_status"] == "draft"
 
 
 async def _complete(client: AsyncClient, owner: str, facility_id: str) -> None:

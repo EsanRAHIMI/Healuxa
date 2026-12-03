@@ -281,7 +281,12 @@ class FacilityService:
         if not has_branch:
             missing.append(("branches", "Add at least one branch with its address"))
         if missing:
-            await db.rollback()
+            # Keep what was entered (the licence) so the next attempt starts from it.
+            facility.updated_at = utcnow()
+            try:
+                await db.commit()
+            except IntegrityError:
+                await db.rollback()
             raise ApiError(
                 status=422, code="unprocessable", title="Unprocessable", detail="Some details are still missing",
                 errors=[{"field": f, "code": "required", "message": m} for f, m in missing],
