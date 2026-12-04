@@ -5,6 +5,10 @@ description = "Shared Python utilities for Healuxa services — auth middleware,
 requires-python = ">=3.12"
 dependencies = [
     "fastapi>=0.115",
+    # FastAPI's built-in ASGI telemetry calls opentelemetry._logs.get_logger(name, version, provider, ...),
+    # which opentelemetry-api 1.46 no longer accepts: every request fails with a TypeError. Every service
+    # installs py-common, so this cap applies to all of them. Lift it once FastAPI supports 1.46.
+    "opentelemetry-api>=1.44,<1.46",
     "pydantic>=2.7",
     "pydantic-settings>=2.6",
     "prometheus-client>=0.21",
