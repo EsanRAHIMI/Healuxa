@@ -28,6 +28,10 @@ describe('deep links', () => {
     ['https://healuxa.ae/en/book/../../etc', '/'],
     ['https://healuxa.ae/en/services?category=%3Cscript%3E', '/services'],
     ['not a url', '/'],
+    ['https://healuxa.ae/fa/provider/claim/abcdefghijklmnopqrstuvwxyz_-0123456789', '/provider/claim/abcdefghijklmnopqrstuvwxyz_-0123456789'],
+    ['healuxa://provider/claim/abcdefghijklmnopqrstuvwxyz0123', '/provider/claim/abcdefghijklmnopqrstuvwxyz0123'],
+    ['https://healuxa.ae/en/provider/claim/short', '/'],
+    ['https://healuxa.ae/en/provider/claim/abcdefghijklmnopqrstuvwxyz?utm_campaign=x', '/provider/claim/abcdefghijklmnopqrstuvwxyz'],
   ])('%s → %s', (url, path) => {
     expect(resolveLink(url).path).toBe(path);
   });

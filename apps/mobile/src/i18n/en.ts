@@ -593,6 +593,25 @@ export const en = {
   'dash.records': 'Medical records',
   'dash.assistant': 'Ask the assistant',
   'dash.inbox': 'Notifications',
+
+  'practice.title': 'My doctor profile',
+  'practice.status.pending': 'Waiting for review',
+  'practice.status.active': 'Live',
+  'practice.status.suspended': 'Suspended',
+  'practice.status.offboarded': 'Closed',
+  'practice.notLive': 'Not shown to customers yet. Healuxa makes it live after checking your professional licence.',
+  'practice.manage': 'Manage in the provider portal',
+  'practice.manageHint': 'Profile, licences, services, availability and bookings are managed on the Healuxa website.',
+  'practice.username': 'Username: @{username}',
+  'claim.title': 'Manage the profile of {name}',
+  'claim.body': 'Healuxa invited you to take over this professional profile. Once accepted, it is linked to your account and you manage it from the provider portal.',
+  'claim.for': 'Invitation for {email}',
+  'claim.invalid': 'This invitation is no longer valid. Ask Healuxa for a new one.',
+  'claim.otherAccount': 'You are signed in with a different account. Sign out, then sign in or register with {email} to accept.',
+  'claim.accept': 'Accept and manage this profile',
+  'claim.done': 'The profile is now linked to your account.',
+  'claim.conflict': "This profile can't be taken over: the invitation was used, or your account already has a professional profile.",
+  'claim.wrongEmail': 'Sign in with the e-mail address this invitation was sent to.',
 } as const;
 
 export type MessageKey = keyof typeof en;

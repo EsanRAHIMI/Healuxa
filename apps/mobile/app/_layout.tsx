@@ -113,6 +113,7 @@ function Navigation() {
           <Stack.Screen name="records/upload" options={{ presentation: 'modal', title: t('records.upload.title') }} />
           <Stack.Screen name="records/share" options={{ presentation: 'modal', title: t('records.shareTitle') }} />
           <Stack.Screen name="records/history" options={{ title: t('records.history') }} />
+          <Stack.Screen name="provider/claim/[token]" options={{ title: t('practice.title') }} />
         </Stack>
       )}
     </ThemeProvider>

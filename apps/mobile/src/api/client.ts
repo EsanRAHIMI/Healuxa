@@ -44,6 +44,8 @@ import type {
   LoginRequest,
   OperatingHours,
   Page,
+  ClaimPreview,
+  ClaimResult,
   Provider,
   ProviderSearch,
   RegisterRequest,
@@ -254,9 +256,23 @@ export interface RecordsApi {
   accessLog(token: string, limit?: number): Promise<RecordAccessLogEntry[]>;
 }
 
+/**
+ * provider-service, for an account that owns (or is invited to own) a doctor profile. The profile is
+ * managed in the web provider portal; the app shows it and accepts claim invitations.
+ */
+export interface PracticeApi {
+  /** provider: getMyProvider — null when this account has no profile */
+  mine(token: string): Promise<Provider | null>;
+  /** provider: previewProviderClaim */
+  previewClaim(token: string, claimToken: string): Promise<ClaimPreview>;
+  /** provider: acceptProviderClaim — the signed-in account must use the invited e-mail */
+  acceptClaim(token: string, claimToken: string): Promise<ClaimResult>;
+}
+
 export interface ApiClient {
   identity: IdentityApi;
   directory: DirectoryApi;
+  practice: PracticeApi;
   appointments: AppointmentsApi;
   concierge: ConciergeApi;
   notifications: NotificationsApi;
@@ -515,7 +531,22 @@ export function createApiClient(opts: ApiClientOptions): ApiClient {
       (await request<{ data: RecordAccessLogEntry[] }>(f, PR, '/v1/record-access-log', { accessToken, query: { limit } })).data,
   };
 
-  return { identity, directory, appointments, concierge, notifications, journeys, assessments, assistant, records };
+  const practice: PracticeApi = {
+    mine: async (token) => {
+      try {
+        return await request<Provider>(f, PV, '/v1/providers/me', { accessToken: token });
+      } catch (e) {
+        if (e instanceof ApiError && e.code === 'not_found') return null;
+        throw e;
+      }
+    },
+    previewClaim: (token, claimToken) =>
+      request<ClaimPreview>(f, PV, '/v1/provider-invitations/preview', { method: 'POST', accessToken: token, body: { token: claimToken } }),
+    acceptClaim: (token, claimToken) =>
+      request<ClaimResult>(f, PV, '/v1/provider-invitations/accept', { method: 'POST', accessToken: token, body: { token: claimToken } }),
+  };
+
+  return { identity, directory, practice, appointments, concierge, notifications, journeys, assessments, assistant, records };
 }
 
 /** Non-JSON request body (multipart). Same error mapping as `request`. */

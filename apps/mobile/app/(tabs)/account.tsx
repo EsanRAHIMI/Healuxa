@@ -9,7 +9,7 @@ import { useApi } from '@/services';
 import { config } from '@/config';
 import { type MessageKey, useI18n } from '@/i18n';
 import { useTheme } from '@/theme';
-import { AppText, Button, Card, Chevron, Screen } from '@/ui/primitives';
+import { AppText, Badge, Button, Card, Chevron, Screen } from '@/ui/primitives';
 
 type IconName = keyof typeof Ionicons.glyphMap;
 
@@ -39,7 +39,7 @@ function Item({ icon, label, onPress, testID, danger }: { icon: IconName; label:
 
 /** Account. Identity data comes from the session (identity: authLogin/authRegister claims). */
 export default function Account() {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const theme = useTheme();
   const router = useRouter();
   const auth = useAuth();
@@ -51,6 +51,13 @@ export default function Account() {
     () => (signedIn ? auth.withAuth((token) => api.identity.getMe(token)) : Promise.resolve(null)),
     [api, auth.withAuth, signedIn],
   );
+
+  // A doctor account manages its profile in the web provider portal; the app shows where it stands.
+  const practice = useRemote(
+    () => (signedIn ? auth.withAuth((token) => api.practice.mine(token)) : Promise.resolve(null)),
+    [api, auth.withAuth, signedIn],
+  );
+  const portalUrl = `https://${config.linkDomain}/${language}/provider`;
 
   const go = (href: Href) => () => router.push(href);
   const item = (icon: IconName, key: MessageKey, href: Href, testID: string, danger?: boolean) => (
@@ -87,9 +94,34 @@ export default function Account() {
               {t('profile.accountNumber')}: {me.data.account_number}
             </AppText>
           ) : null}
+          {me.data?.username ? (
+            <AppText variant="caption" muted selectable testID="account-username">
+              {t('practice.username', { username: me.data.username })}
+            </AppText>
+          ) : null}
           <Button kind="secondary" label={t('account.profile')} onPress={go('/account/profile')} testID="account-profile" icon="person-circle-outline" />
         </Card>
-      ) : (
+      ) : null}
+
+      {signedIn && practice.data ? (
+        <Card testID="account-practice">
+          <AppText variant="caption" muted>
+            {t('practice.title')}
+          </AppText>
+          <AppText variant="label">{practice.data.display_name}</AppText>
+          <Badge
+            label={t(`practice.status.${practice.data.status}`)}
+            tone={practice.data.status === 'active' && practice.data.verification_status === 'verified' ? 'success' : 'neutral'}
+          />
+          {practice.data.status !== 'active' ? <AppText muted>{t('practice.notLive')}</AppText> : null}
+          <AppText variant="caption" muted>
+            {t('practice.manageHint')}
+          </AppText>
+          <Button label={t('practice.manage')} icon="open-outline" onPress={() => Linking.openURL(portalUrl)} testID="account-practice-portal" />
+        </Card>
+      ) : null}
+
+      {signedIn ? null : (
         <Card>
           {auth.expired ? <AppText style={{ color: theme.color.danger }}>{t('error.unauthorized')}</AppText> : null}
           <AppText>{t('account.signedOutBody')}</AppText>

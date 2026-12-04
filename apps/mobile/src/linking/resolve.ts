@@ -5,6 +5,8 @@
  * Pure function: used by app/+native-intent.tsx, push taps and tests.
  */
 const ID = /^[A-Za-z0-9-]{10,36}$/;
+/** One-time secret in a doctor-profile claim link (/provider/claim/<token>). */
+const CLAIM_TOKEN = /^[A-Za-z0-9_-]{20,128}$/;
 const LOCALES = new Set(['en', 'ar', 'fa', 'ru']);
 const CATEGORY = /^[a-z0-9_-]{1,64}$/;
 /** Query parameters an in-app screen may receive. Tracking parameters (utm_*, gclid…) are dropped. */
@@ -77,6 +79,8 @@ export function resolveLink(raw: string, linkDomain = 'healuxa.ae'): ResolvedLin
     if (b === 'sessions') return out('/account/sessions');
     return out('/account');
   }
+  // E-mailed claim link: an invited doctor takes over their profile.
+  if (a === 'provider' && b === 'claim' && c && CLAIM_TOKEN.test(c)) return { path: `/provider/claim/${c}`, locale, campaign };
   if (a === 'login') return out('/sign-in');
   if (a === 'register') return out('/register');
   return out('/');
