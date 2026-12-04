@@ -6,7 +6,7 @@
  *   APP_BUNDLE_ID              bundle id / package name (default ae.healuxa.app)
  * When a value is missing the document is not served (404), so devices never cache a wrong one.
  */
-export const APP_LINK_PATHS = ["/providers", "/facilities", "/services", "/book", "/journey", "/assistant", "/medical-travel", "/account"];
+export const APP_LINK_PATHS = ["/providers", "/facilities", "/services", "/book", "/journey", "/assistant", "/medical-travel", "/account", "/provider/claim"];
 const LOCALES = ["en", "ar", "fa"];
 
 const bundleId = () => process.env.APP_BUNDLE_ID || "ae.healuxa.app";

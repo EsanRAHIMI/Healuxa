@@ -33,7 +33,7 @@ const IS_LOCAL = APP_ENV === 'development' || APP_ENV === 'e2e';
 // Web pages the app opens directly (universal links / App Links). The web prefixes every page with
 // a locale; app/+native-intent.tsx maps the URL to an app route (src/linking/resolve.ts).
 const LINK_LOCALES = ['en', 'ar', 'fa'];
-const LINK_PATHS = ['/providers', '/facilities', '/services', '/book', '/journey', '/assistant', '/medical-travel', '/account'];
+const LINK_PATHS = ['/providers', '/facilities', '/services', '/book', '/journey', '/assistant', '/medical-travel', '/account', '/provider/claim'];
 
 const CAMERA_PERMISSION =
   'Healuxa uses the camera only when you choose to photograph a medical document to add to your records.';

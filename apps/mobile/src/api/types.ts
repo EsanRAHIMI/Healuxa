@@ -243,3 +243,20 @@ export interface ServiceSearch {
   limit?: number;
   cursor?: string;
 }
+
+/** provider: previewProviderClaim — a doctor profile an e-mail was invited to take over. */
+export interface ClaimPreview {
+  provider_id: string;
+  display_name: string;
+  title: string | null;
+  type: ProviderType;
+  specialties: string[];
+  email: string;
+  status: 'pending' | 'accepted' | 'revoked' | 'expired';
+}
+
+/** provider: acceptProviderClaim */
+export interface ClaimResult {
+  provider_id: string;
+  display_name: string;
+}

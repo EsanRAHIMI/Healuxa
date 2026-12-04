@@ -141,3 +141,25 @@ describe('identity account profile', () => {
     expect(client.identity.avatarUrl('b'.repeat(32))).toBe(`http://i/v1/people/avatars/${'b'.repeat(32)}`);
   });
 });
+
+describe('practice (doctor profile)', () => {
+  it('returns null when the account has no profile and posts claim tokens with the bearer', async () => {
+    const calls: { url: string; init?: RequestInit }[] = [];
+    const responses = [
+      jsonResponse(404, { code: 'not_found', title: 'Not found', status: 404 }),
+      jsonResponse(200, { provider_id: 'P1', display_name: 'Dr. Sara', title: null, type: 'doctor', specialties: [], email: 'sara@example.com', status: 'pending' }),
+      jsonResponse(200, { provider_id: 'P1', display_name: 'Dr. Sara' }),
+    ];
+    const f = jest.fn(async (url: string, init?: RequestInit) => {
+      calls.push({ url, init });
+      return responses.shift()!;
+    });
+    const client = createApiClient({ identityBaseUrl: 'http://i', providerBaseUrl: 'http://p', fetch: f });
+    expect(await client.practice.mine('tok')).toBeNull();
+    expect((await client.practice.previewClaim('tok', 'claim-token-abcdefghijkl')).status).toBe('pending');
+    expect((await client.practice.acceptClaim('tok', 'claim-token-abcdefghijkl')).provider_id).toBe('P1');
+    expect(calls.map((c) => c.url)).toEqual(['http://p/v1/providers/me', 'http://p/v1/provider-invitations/preview', 'http://p/v1/provider-invitations/accept']);
+    expect(JSON.parse(String(calls[2]!.init!.body))).toEqual({ token: 'claim-token-abcdefghijkl' });
+    expect((calls[2]!.init!.headers as Record<string, string>).Authorization).toBe('Bearer tok');
+  });
+});
