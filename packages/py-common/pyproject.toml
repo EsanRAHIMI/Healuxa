@@ -4,7 +4,10 @@ version = "3.3.0"
 description = "Shared Python utilities for Healuxa services — auth middleware, errors, observability, event envelope."
 requires-python = ">=3.12"
 dependencies = [
-    "fastapi>=0.115",
+    # 0.165.1 added ASGI telemetry that calls opentelemetry._logs.get_logger with a signature
+    # opentelemetry-api 1.46 does not accept: every request fails with a TypeError. Every service
+    # installs py-common, so this cap applies to all of them. Lift it once a fixed release exists.
+    "fastapi>=0.115,<0.165.1",
     "pydantic>=2.7",
     "pydantic-settings>=2.6",
     "prometheus-client>=0.21",
