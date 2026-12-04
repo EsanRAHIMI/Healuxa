@@ -1,5 +1,9 @@
 # Healuxa Monorepo (v3.3)
 
+> **Current setup:** this README partly describes the historical Phase 0 / Docker setup. For how the
+> platform is built, developed and deployed today, start with [CLAUDE.md](CLAUDE.md),
+> [docs/CLOUD_DEVELOPMENT.md](docs/CLOUD_DEVELOPMENT.md) and [DEPLOYMENT_HANDOVER.md](DEPLOYMENT_HANDOVER.md).
+
 Luxury transformation ecosystem — **Phase 0 foundation**. Architecture is frozen; authoritative sources:
 
 1. `Healuxa_TechSpec.md`
