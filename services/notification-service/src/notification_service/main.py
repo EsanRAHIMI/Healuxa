@@ -13,9 +13,11 @@ from healuxa_py_common.observability.metrics import metrics_payload
 from healuxa_py_common.observability.tracing import TraceMiddleware, configure_logging, get_trace_id
 from sqlalchemy import text
 
+from notification_service.api.internal_email import router as internal_email_router
 from notification_service.api.notifications import router as notifications_router
 from notification_service.channels.contacts import IdentityContactResolver
-from notification_service.channels.drivers import DriverRegistry
+from notification_service.channels.drivers import DriverRegistry, managed_email_active
+from notification_service.channels.mail_settings import ManagedEmailDriver, ManagedSmtpSender, MailSettingsSource
 from notification_service.config import settings
 from notification_service.consumers.handlers import build_consumers
 from notification_service.domain.worker import DeliveryWorker
@@ -29,7 +31,16 @@ async def lifespan(app: FastAPI):
     identity_http = httpx.AsyncClient(timeout=5.0)
     contacts = IdentityContactResolver.from_settings(settings, identity_http)
     # Fails fast on a misconfigured or not-allowed real driver.
-    app.state.worker = DeliveryWorker(SessionLocal, DriverRegistry.from_settings(settings, contacts), settings)
+    registry = DriverRegistry.from_settings(settings, contacts)
+    # Super-admin managed mail settings (identity-service) take over email when enabled there.
+    app.state.mail_settings = MailSettingsSource.from_settings(settings, identity_http)
+    app.state.mail_sender = ManagedSmtpSender()
+    if managed_email_active(settings):
+        registry.replace(
+            "email",
+            ManagedEmailDriver(source=app.state.mail_settings, fallback=registry.get("email"), contacts=contacts, sender=app.state.mail_sender),
+        )
+    app.state.worker = DeliveryWorker(SessionLocal, registry, settings)
     runtime: EventRuntime | None = None
     stop = asyncio.Event()
     worker_task: asyncio.Task[None] | None = None
@@ -57,12 +68,13 @@ async def lifespan(app: FastAPI):
 def create_app() -> FastAPI:
     app = FastAPI(
         title="Healuxa Notification Service",
-        version="3.4.0",
+        version="3.6.0",
         description="In-app inbox, multi-channel delivery, preferences and device tokens per notification.openapi.yaml",
         lifespan=lifespan,
     )
     app.add_middleware(TraceMiddleware)
     app.include_router(notifications_router)
+    app.include_router(internal_email_router)
 
     @app.exception_handler(ApiError)
     async def handle_api_error(request: Request, exc: ApiError) -> JSONResponse:

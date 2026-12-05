@@ -47,6 +47,13 @@ class Settings(ServiceSettings):
     smtp_from: str = "Healuxa <no-reply@healuxa.ae>"
     smtp_starttls: bool = True
 
+    # Mail server settings managed by a super admin in the admin console (identity-service stores them,
+    # password encrypted). When enabled there, they replace the EMAIL_DRIVER above for email. They send
+    # real mail only in production/staging or with ALLOW_REAL_DELIVERY=true; EMAIL_DRIVER=disabled
+    # still turns email off. MANAGED_EMAIL_ENABLED=false ignores them entirely.
+    managed_email_enabled: bool = True
+    mail_settings_cache_seconds: float = 60.0
+
     # Native push (PUSH_DRIVER=native). APNs token auth: the .p8 key's PEM text (newlines may be
     # written as \\n), its key id and the Apple team id. FCM: the service-account JSON.
     apns_key_p8: str = ""

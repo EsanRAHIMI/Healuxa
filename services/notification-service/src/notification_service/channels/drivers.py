@@ -129,6 +129,16 @@ REAL_DRIVERS: dict[tuple[str, str], RealFactory] = {
 }
 
 
+def real_delivery_allowed(settings: Settings) -> bool:
+    """Real messages may leave this deployment: production/staging, or explicitly allowed elsewhere."""
+    return settings.allow_real_delivery or settings.app_env.lower() in PRODUCTION_ENVS
+
+
+def managed_email_active(settings: Settings) -> bool:
+    """Whether the super admin's mail server settings may drive the email channel here."""
+    return settings.managed_email_enabled and settings.email_driver.lower() != "disabled" and real_delivery_allowed(settings)
+
+
 class DriverRegistry:
     def __init__(self, drivers: dict[str, ChannelDriver]) -> None:
         self._drivers = drivers
