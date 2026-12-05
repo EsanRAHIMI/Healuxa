@@ -283,3 +283,43 @@ async def test_test_endpoint_sends_and_reports(client, swap_state, monkeypatch):
 
     r = await client.post("/v1/internal/email/test", json={"to": "not-an-address"}, headers=service())
     assert r.status_code == 422
+
+
+class _AccountContacts:
+    def __init__(self, uid: str) -> None:
+        self.uid = uid
+
+    async def address(self, tenant_id: str, user_id: str, channel: str) -> str | None:
+        return "member@example.test" if user_id == self.uid else None
+
+
+async def test_verification_and_invitation_emails_go_through_managed_settings(client, worker) -> None:
+    """End to end through the delivery worker: account.email_verification (account address looked up)
+    and facility.invitation (explicit address) are sent with the super admin's mail server settings."""
+    import secrets
+
+    from helpers import new_id, send
+
+    uid = new_id()
+    config = ms.MailSettings(**{k: v for k, v in CONFIG.items() if k != "enabled"})
+    sender = FakeSender()
+    original = worker.registry.get("email")
+    worker.registry.replace(
+        "email", ms.ManagedEmailDriver(source=_StaticSource(config), fallback=original, contacts=_AccountContacts(uid), sender=sender)
+    )
+    try:
+        verify_token, invite_token = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
+        await send(client, uid, "account.email_verification", key=f"emailverify-{new_id()}", data={"link": verify_token}, locale="fa")
+        invite = {"email": "new.doctor@example.test", "template": "facility.invitation", "data": {"facility": "Synthetic Lab", "role": "scheduler", "link": invite_token}}
+        r = await client.post("/v1/notifications/send", json=invite, headers={**service(), "Idempotency-Key": f"invite-{new_id()}"})
+        assert r.status_code == 202, r.text
+        await worker.run_once()
+    finally:
+        worker.registry.replace("email", original)
+
+    by_to = {email["To"]: email for _, email in sender.sent}
+    assert set(by_to) == {"member@example.test", "new.doctor@example.test"}
+    for email in by_to.values():
+        assert email["From"] == "Healuxa <no-reply@example.test>" and email["Reply-To"] == "help@example.test"
+    assert f"/fa/verify-email?token={verify_token}" in by_to["member@example.test"].get_content()
+    assert f"/facility/invite/{invite_token}" in by_to["new.doctor@example.test"].get_content()

@@ -55,7 +55,7 @@ The compose file encodes all of the order below through `depends_on`. Each step 
 |---|---|---|
 | MongoDB Atlas (replica set, two DBs and two users) | profile and assessment services | yes |
 | Stripe account (keys and webhook secret) | payment-service | yes; sandbox keys are allowed with `PAYMENTS_LIVE_MODE=false` |
-| SMTP relay | notification-service | no (default `EMAIL_DRIVER=log`) |
+| SMTP mail server | notification-service (settings in the super admin console, or `SMTP_*` env) | no (default `EMAIL_DRIVER=log`) |
 | APNs `.p8` key and FCM service account | notification-service | no (default `PUSH_DRIVER=log`) |
 | Anthropic API | ai-orchestrator | no (without it the assistant reports "unavailable") |
 | GA4 and Meta Pixel | web, only after cookie consent | no |
@@ -85,7 +85,8 @@ Compose marks every **required** variable as `${VAR:?}`, so the stack refuses to
 |---|---|---|
 | `SITE_URL`, `JWT_ISSUER` | `https://healuxa.ae`, `https://api.healuxa.ae` | Public URLs |
 | `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL` | empty, `claude-opus-5-5` | AI assistant |
-| `EMAIL_DRIVER`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM` | `log`, empty, `587`, empty, empty, `Healuxa <no-reply@healuxa.ae>` | Email (password reset, account emails) |
+| `EMAIL_DRIVER`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM` | `log`, empty, `587`, empty, empty, `Healuxa <no-reply@healuxa.ae>` | Email fallback, used only while no mail server settings are enabled in the admin console (Admin → Email) |
+| `MANAGED_EMAIL_ENABLED`, `MAIL_SETTINGS_CACHE_SECONDS` | `true`, `60` | notification-service: use the super admin's mail server settings (sent only in production/staging or with `ALLOW_REAL_DELIVERY=true`; `EMAIL_DRIVER=disabled` still turns email off) |
 | `ALLOW_REAL_DELIVERY` | `false` | Master switch for real email and push |
 | `PUSH_DRIVER`, `APNS_KEY_P8`, `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_BUNDLE_ID`, `FCM_SERVICE_ACCOUNT_JSON` | `log`, …, `ae.healuxa.app` | Native push |
 | `APPLE_TEAM_ID`, `ANDROID_CERT_SHA256` | empty | Serve `/.well-known/apple-app-site-association` and `assetlinks.json`; both return 404 while unset. The Apple Team ID is `4A6WSFKR2T`. |
@@ -106,7 +107,7 @@ Leave `JWT_PRIVATE_KEY_PEM` **absent**, not empty, so identity uses its database
 
   | Service | Head |
   |---|---|
-  | identity-service | `0019_email_verification` |
+  | identity-service | `0020_mail_server_settings` |
   | provider-service | `0009_access_invitations` |
   | transformation-engine | `0007_care_orchestration` |
   | notification-service | `0003_delivery_address` |
@@ -200,7 +201,7 @@ These need credentials, data, legal approval or devices. The code for each is co
 |---|---|---|---|
 | 1 | Production datastores | Create Atlas users and URIs; generate the secrets in section 3 | required variables |
 | 2 | Payments | Stripe account, keys and webhook endpoint `https://api.healuxa.ae/v1/payments/webhooks/stripe`; seller details and tax review | `PAYMENTS_LIVE_MODE`, `SELLER_*`, `TAX_CONFIG_REVIEWED=true` |
-| 3 | Email | SMTP relay with SPF and DKIM for `healuxa.ae` | `EMAIL_DRIVER=smtp`, `SMTP_*`, `ALLOW_REAL_DELIVERY=true` |
+| 3 | Email | Mailbox with SPF and DKIM for `healuxa.ae`; a super admin enters server, username, password and from address in Admin → Email, sends a test email, then turns sending on. The password is stored encrypted with `MFA_ENCRYPTION_KEY` (changing that key makes it unreadable; re-enter it). | Admin → Email (or the env fallback `EMAIL_DRIVER=smtp`, `SMTP_*`, `ALLOW_REAL_DELIVERY=true`) |
 | 4 | Push | APNs auth key (.p8, Key ID, Team `4A6WSFKR2T`) and Firebase service account | `PUSH_DRIVER=native`, `APNS_*`, `FCM_SERVICE_ACCOUNT_JSON` |
 | 5 | AI assistant | Anthropic API key | `ANTHROPIC_API_KEY` |
 | 6 | App links | Team ID `4A6WSFKR2T`; Android signing SHA-256 from Play Console | `APPLE_TEAM_ID`, `ANDROID_CERT_SHA256` |

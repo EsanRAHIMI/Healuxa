@@ -36,6 +36,11 @@ Tests use `notification_test`: `DATABASE_URL=...notification_test NATS_URL=nats:
   SMS, WhatsApp, push. Default driver `log` records the attempt and sends nothing; `disabled` skips.
   `smtp` is the only real driver and needs `ALLOW_REAL_DELIVERY=true` plus a `ContactResolver`
   (none integrated yet — addresses are not stored here). Other providers plug in via `REAL_DRIVERS`.
+- **Managed mail server.** A super admin enters the SMTP settings in the admin console (identity-service
+  stores them, password encrypted). `ManagedEmailDriver` (`channels/mail_settings.py`) reads them from
+  `GET /v1/internal/email-settings` (cached `MAIL_SETTINGS_CACHE_SECONDS`) and sends every email with them
+  while they are enabled; otherwise the `EMAIL_DRIVER` above applies. Active only in production/staging or
+  with `ALLOW_REAL_DELIVERY=true`. `POST /v1/internal/email/test` sends one test message for the console.
 - **Delivery worker:** pending → sent | skipped | dead_letter; retries with exponential backoff
   (`DELIVERY_BACKOFF_BASE_SECONDS`·2ⁿ, capped), dead-letter after `DELIVERY_MAX_ATTEMPTS` or a
   permanent error. Preferences are re-checked at send time.

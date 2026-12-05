@@ -11,7 +11,7 @@ Additive only. Chains after 0019_email_verification.
 import sqlalchemy as sa
 from alembic import op
 
-down_revision = "0018_admin_console"
+down_revision = "0019_email_verification"
 revision = "0020_mail_server_settings"
 branch_labels = None
 depends_on = None
