@@ -1,0 +1,74 @@
+name: Production health
+
+on:
+  schedule:
+    - cron: "23 3 * * *" # 07:23 Dubai time
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  production-health:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check public production endpoints
+        shell: bash
+        run: |
+          response=$(mktemp)
+          trap 'rm -f "$response"' EXIT
+
+          probe() {
+            local label=$1 url=$2 status
+            if ! status=$(curl --silent --show-error --connect-timeout 5 --max-time 12 \
+              --retry 2 --retry-max-time 35 --output "$response" --write-out '%{http_code}' "$url") \
+              || [[ $status != 200 ]]; then
+              printf '%s\n' "::error::$label returned HTTP ${status:-000}"
+              return 1
+            fi
+          }
+
+          failures=0
+          record() {
+            local label=$1 result=$2
+            printf '| %s | %s |\n' "$label" "$result" >> "$GITHUB_STEP_SUMMARY"
+            if [[ $result == Failed ]]; then
+              failures=$((failures + 1))
+            fi
+          }
+
+          validate() {
+            if ! jq -e "$2" "$response" >/dev/null 2>&1; then
+              printf '%s\n' "::error::$1 returned an invalid or unhealthy response"
+              return 1
+            fi
+          }
+
+          printf '%s\n' '| Check | Result |' '| --- | --- |' >> "$GITHUB_STEP_SUMMARY"
+          if probe 'Website' 'https://healuxa.ae/en'; then
+            record 'Website' Passed
+          else
+            record 'Website' Failed
+          fi
+
+          if probe 'API gateway' 'https://api.healuxa.ae/health' && grep -qx 'ok' "$response"; then
+            record 'API gateway' Passed
+          else
+            record 'API gateway' Failed
+          fi
+
+          if probe 'Public service catalog' 'https://api.healuxa.ae/v1/services' &&
+            validate 'Public service catalog' '(.data | type == "array") and (.page | type == "object")'; then
+            record 'Public service catalog' Passed
+          else
+            record 'Public service catalog' Failed
+          fi
+
+          if probe 'Web readiness' 'https://healuxa.ae/api/health?deep=1' &&
+            validate 'Web readiness' '.status == "ok" and .dependencies.identity == "ok" and .dependencies.provider == "ok"'; then
+            record 'Web readiness (identity and provider)' Passed
+          else
+            record 'Web readiness (identity and provider)' Failed
+          fi
+
+          (( failures == 0 ))
