@@ -7,6 +7,7 @@
 #
 # Reads .cloud/env.sh written by scripts/cloud/setup.sh. Local development values only.
 set -uo pipefail
+# Every probe runs under `timeout`: a stopped server must fail fast, never hang the session.
 
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 [ -f "$root/.cloud/env.sh" ] && source "$root/.cloud/env.sh"
@@ -18,7 +19,7 @@ bad() { printf '[cloud-ready] FAIL  %-10s %s\n' "$1" "$2" >&2; failed+=("$1"); }
 # PostgreSQL: authenticate as the dev role and confirm every service database exists.
 psql_bin="${PSQL:-psql}"
 expected="$(grep -oE 'CREATE DATABASE [a-z_]+' "$root/infrastructure/postgres/init-databases.sql" | awk '{print $3}')"
-if present="$(PGPASSWORD=dev "$psql_bin" -h 127.0.0.1 -U healuxa -d postgres -tAc 'select datname from pg_database' 2>/dev/null)"; then
+if present="$(PGPASSWORD=dev timeout 10 "$psql_bin" -h 127.0.0.1 -U healuxa -d postgres -tAc 'select datname from pg_database' 2>/dev/null)"; then
   missing="$(comm -23 <(echo "$expected" | sort) <(echo "$present" | sort) | tr '\n' ' ')"
   if [ -z "$missing" ]; then ok postgres "127.0.0.1:5432 ($(echo "$expected" | wc -l) databases)"; else bad postgres "missing databases: $missing"; fi
 else
@@ -26,11 +27,11 @@ else
 fi
 
 # Redis: PING must answer PONG.
-if [ "$(redis-cli -h 127.0.0.1 -p 6379 ping 2>/dev/null)" = PONG ]; then ok redis "127.0.0.1:6379"; else bad redis "no PONG from 127.0.0.1:6379"; fi
+if [ "$(timeout 5 redis-cli -h 127.0.0.1 -p 6379 ping 2>/dev/null)" = PONG ]; then ok redis "127.0.0.1:6379"; else bad redis "no PONG from 127.0.0.1:6379"; fi
 
 # NATS: JetStream account info through nats-py when the venv exists, else the INFO line must report jetstream.
 if "$py" -c 'import nats' >/dev/null 2>&1; then
-  if "$py" - <<'PY' >/dev/null 2>&1
+  if timeout 10 "$py" - <<'PY' >/dev/null 2>&1
 import asyncio, nats
 async def main():
     nc = await nats.connect("nats://127.0.0.1:4222", connect_timeout=2, max_reconnect_attempts=0)
@@ -50,7 +51,7 @@ if [ "${SKIP_MONGODB:-0}" = 1 ]; then
   printf '[cloud-ready] skip  %-10s SKIP_MONGODB=1\n' mongodb >&2
 elif ! command -v mongod >/dev/null 2>&1; then
   bad mongodb "mongod is not installed (see docs/CLOUD_DEVELOPMENT.md: network policy must allow repo.mongodb.org and pgp.mongodb.com)"
-elif "$py" -c "
+elif timeout 10 "$py" -c "
 import pymongo
 c = pymongo.MongoClient('mongodb://127.0.0.1:27020/?replicaSet=rs0', serverSelectionTimeoutMS=3000)
 assert c.admin.command('hello').get('isWritablePrimary')
