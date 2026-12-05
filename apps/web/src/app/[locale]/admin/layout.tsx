@@ -17,7 +17,7 @@ export default async function AdminLayout({ children, params }: { children: Reac
   const locale = await resolveLocale(params);
   const session = await requireSession(locale);
   const can = (p: string) => hasPermission(session, p);
-  if (!["users:read", "providers:verify", "facilities:verify", "catalog:import", "concierge:coordinate", "payments:manage", "payments:refund", "finance:reconcile", "commission:manage"].some(can)) notFound();
+  if (!["users:read", "providers:verify", "facilities:verify", "catalog:import", "concierge:coordinate", "payments:manage", "payments:refund", "finance:reconcile", "commission:manage", "email_settings:manage"].some(can)) notFound();
   const t = getT(locale);
   const base = `/${locale}/admin`;
   // Doctors, businesses, accounts, reviews and Healuxa's rates all live on the dashboard and on one
@@ -29,6 +29,7 @@ export default async function AdminLayout({ children, params }: { children: Reac
     ...(can("concierge:coordinate") ? [{ href: `${base}/concierge`, label: t("admin.concierge") }] : []),
     ...(can("catalog:import") ? [{ href: `${base}/import`, label: t("catalogImport.nav") }] : []),
     ...(can("audit:read") ? [{ href: `${base}/audit`, label: t("adminAudit.title") }] : []),
+    ...(can("email_settings:manage") ? [{ href: `${base}/email`, label: t("adminEmail.nav") }] : []),
   ];
   return (
     <div className="hx-container py-10">

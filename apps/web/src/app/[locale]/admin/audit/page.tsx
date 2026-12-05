@@ -11,7 +11,7 @@ import { hasPermission, requireSession } from "@/lib/auth/session";
 import { getT, resolveLocale } from "@/lib/i18n";
 import { oneOf, qp } from "@/lib/query";
 
-const ACTIONS = ["user.suspend", "user.reactivate", "user.roles", "user.sessions_revoked"] as const;
+const ACTIONS = ["user.suspend", "user.reactivate", "user.roles", "user.sessions_revoked", "email_settings.updated", "email_settings.test"] as const;
 
 /** What staff changed in the admin console: who, what, to whom and when. */
 export default async function AdminAudit({ params, searchParams }: { params: Promise<{ locale: string }>; searchParams: Promise<Record<string, string | undefined>> }) {
@@ -68,7 +68,14 @@ export default async function AdminAudit({ params, searchParams }: { params: Pro
                         ? a.detail.reason
                         : Array.isArray(a.detail.to)
                           ? (a.detail.to as string[]).filter((r) => r !== "user").map((r) => t(`adminUsers.role_${r}`)).join("، ") || "—"
-                          : ""}
+                          : a.action === "email_settings.test"
+                            ? a.detail.sent === true
+                              ? t("adminEmail.auditSent")
+                              : t(`adminEmail.testError_${typeof a.detail.error_code === "string" ? a.detail.error_code : "smtp_error"}`)
+                            : a.action === "email_settings.updated"
+                              ? (a.detail.password_changed === true ? t("adminEmail.auditPasswordChanged") + " " : "") +
+                                (a.detail.enabled === true ? t("adminEmail.statusOn") : t("adminEmail.statusOff"))
+                              : ""}
                     </td>
                   </tr>
                 ))}
