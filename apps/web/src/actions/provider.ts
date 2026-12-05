@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 
 import { act, actionSession, invalid } from "@/lib/actions";
 import { userApi } from "@/lib/api";
+import { env } from "@/lib/env";
 import { list, optInt, optStr, str, toMinorUnits, type FormState } from "@/lib/forms";
 import { getT } from "@/lib/i18n";
 import { PROVIDER_TYPES } from "@/lib/query";
@@ -364,8 +365,45 @@ export async function acceptClaimAction(_prev: FormState, fd: FormData): Promise
     target = `/${locale}/provider?claimed=1`;
   }, (locale) => {
     const t = getT(locale);
-    return { conflict: t("owner.claimConflict"), not_found: t("biz.inviteInvalid"), forbidden: t("owner.claimWrongEmail") };
+    return { conflict: t("access.transferConflict"), not_found: t("biz.inviteInvalid"), forbidden: t("access.wrongOrUnverified") };
   });
   if (state.ok && target) redirect(target);
   return state;
+}
+
+const EMAIL_RE = /^[^@\s]{1,64}@[^@\s]{1,255}\.[^@\s]{2,}$/;
+const PROVIDER_ID = /^[A-Za-z0-9-]{10,36}$/;
+
+/** The profile's owner invites the doctor's own e-mail to take the profile over (keeps access until then). */
+export async function inviteProfileOwnerAction(_prev: FormState, fd: FormData): Promise<FormState> {
+  return act(fd, async (locale) => {
+    await actionSession();
+    const t = getT(locale);
+    const id = str(fd, "provider_id");
+    const email = str(fd, "email").toLowerCase();
+    if (!PROVIDER_ID.test(id)) return invalid(locale, { email: "invalid" });
+    if (!EMAIL_RE.test(email)) return invalid(locale, { email: t("biz.errEmail") });
+    const api = await userApi();
+    const inv = await unwrap(
+      api.provider.POST("/providers/{id}/ownership-invitation", {
+        params: { path: { id } },
+        body: { email, locale: locale === "ar" || locale === "fa" ? locale : "en" },
+      }),
+    );
+    refresh();
+    const link = `${env.siteUrl}/${locale}/provider/claim/${inv.token ?? ""}`;
+    return { ok: true, message: t(inv.email_sent ? "access.handoverEmailed" : "access.handoverCreated", { email }), detail: link, at: Date.now() };
+  }, (locale) => ({ conflict: getT(locale)("access.handoverOwnEmail") }));
+}
+
+export async function revokeProfileOwnerAction(_prev: FormState, fd: FormData): Promise<FormState> {
+  return act(fd, async (locale) => {
+    await actionSession();
+    const id = str(fd, "provider_id");
+    if (!PROVIDER_ID.test(id)) return invalid(locale, { provider_id: "invalid" });
+    const api = await userApi();
+    await unwrap(api.provider.DELETE("/providers/{id}/ownership-invitation", { params: { path: { id } } }));
+    refresh();
+    return getT(locale)("access.handoverRevoked");
+  });
 }

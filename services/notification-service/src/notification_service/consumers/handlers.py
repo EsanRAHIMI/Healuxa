@@ -93,7 +93,17 @@ async def _link(db: AsyncSession, tenant: str, entity_type: str, entity_id: str,
 async def _provider_status(db: AsyncSession, tenant: str, p: dict[str, Any]) -> list[Planned]:
     provider_id, status = _require(p, "provider_id", "status")
     if p.get("owner_user_id"):
-        # provider-service names the owner on every status event; keep the link current from it.
+        # provider-service names the owner on every status event; keep the link current from it. After an
+        # ownership transfer the previous owner's link goes, so they stop receiving this profile's notices.
+        await db.execute(
+            delete(RecipientLink).where(
+                RecipientLink.tenant_id == tenant,
+                RecipientLink.entity_type == "provider",
+                RecipientLink.entity_id == provider_id,
+                RecipientLink.role == "owner",
+                RecipientLink.user_id != p["owner_user_id"],
+            )
+        )
         await _link(db, tenant, "provider", provider_id, p["owner_user_id"], "owner")
     users = await _linked_users(db, tenant, "provider", provider_id)
     return [Planned(u, "catalog.provider_status_changed", {"status": status}, "provider", provider_id) for u in users]

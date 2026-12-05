@@ -168,7 +168,8 @@ async def facility_overview(db: Db, principal: FacilityVerifier, facility_id: Hu
 async def invite_provider_owner(
     db: Db, principal: ProviderVerifier, provider_id: HubId, body: provider_accounts.ClaimInvitationInput
 ) -> provider_accounts.ClaimInvitation:
-    """Invite the doctor's e-mail to take over an unclaimed profile (replaces a pending invitation)."""
+    """Invite the doctor's e-mail to own the profile: a claim when it has no owner, a handover otherwise
+    (replaces a pending invitation)."""
     return await provider_accounts.invite(db, principal, provider_id, body)
 
 

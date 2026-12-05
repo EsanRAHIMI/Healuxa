@@ -33,6 +33,7 @@ export default async function FacilityWorkspaceLayout({ children, params }: { ch
           { href: `${base}/affiliations`, label: t("pp.affiliations") },
           { href: `${base}/offerings`, label: t("fp.offerings") },
           ...(facility.my_role === "facility_admin" || facility.my_role === "billing" || facility.my_role == null ? [{ href: `${base}/commissions`, label: t("commission.title") }] : []),
+          ...(facility.my_finance_access ? [{ href: `${base}/transactions`, label: t("access.financeTitle") }] : []),
           { href: `${base}/bookings`, label: t("bookings.calendar") },
           { href: `${base}/referrals`, label: t("referrals.portal.pageTitle") },
           { href: `${base}/shared`, label: t("records.sharedWithMe") },

@@ -8,7 +8,7 @@ from datetime import timedelta
 
 from healuxa_py_common.errors import ApiError
 from healuxa_py_common.middleware.auth import Principal
-from sqlalchemy import and_, delete, func, or_, select
+from sqlalchemy import and_, delete, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from ulid import ULID
@@ -16,8 +16,10 @@ from ulid import ULID
 from provider_service.clients.services import get_services
 from provider_service.config import settings
 from provider_service.domain import schemas
+from provider_service.domain import access_audit
 from provider_service.domain.access import (
     actor_of,
+    can_view_finance,
     conflict,
     facility_role,
     forbidden,
@@ -50,7 +52,7 @@ EDITABLE_STATES = ("unverified", "draft", "changes_requested", "rejected")
 INVITATION_DAYS = 14
 
 
-def facility_schema(facility: Facility, *, private: bool, role: str | None = None) -> schemas.Facility:
+def facility_schema(facility: Facility, *, private: bool, role: str | None = None, finance: bool = False) -> schemas.Facility:
     return schemas.Facility(
         id=facility.id,
         type=facility.type,
@@ -76,6 +78,7 @@ def facility_schema(facility: Facility, *, private: bool, role: str | None = Non
         platform_fee_bps=facility.platform_fee_bps if private else None,
         private_view=private,
         my_role=role,
+        my_finance_access=bool(private and finance),
     )
 
 
@@ -213,24 +216,32 @@ class FacilityService:
         db.add(FacilityStaff(facility_id=facility.id, user_id=principal.user_id, role="facility_admin"))
         await _stage_facility_event(db, facility, principal)
         await _stage_staff_event(db, facility, principal, user_id=principal.user_id, role="facility_admin", change="added")
+        await access_audit.record(
+            db, tenant_id=facility.tenant_id, entity_type="facility", entity_id=facility.id, action="member_added",
+            actor_id=principal.user_id, subject_user_id=principal.user_id, detail={"role": "facility_admin", "finance_access": False},
+        )
         await db.commit()
         await db.refresh(facility)
-        return facility_schema(facility, private=True, role="facility_admin"), True
+        return facility_schema(facility, private=True, role="facility_admin", finance=True), True
 
     async def mine(self, db: AsyncSession, principal: Principal) -> list[schemas.Facility]:
         """Facilities where the caller holds any staff role (facility portal home), newest first."""
         rows = await db.execute(
-            select(Facility, FacilityStaff.role)
+            select(Facility, FacilityStaff.role, FacilityStaff.finance_access)
             .join(FacilityStaff, FacilityStaff.facility_id == Facility.id)
             .where(Facility.tenant_id == principal.tenant_id, FacilityStaff.user_id == principal.user_id)
             .order_by(Facility.created_at.desc())
             .limit(200)
         )
-        return [facility_schema(f, private=True, role=r) for f, r in rows.all()]
+        return [facility_schema(f, private=True, role=r, finance=can_view_finance(r, fa)) for f, r, fa in rows.all()]
 
     async def get(self, db: AsyncSession, principal: Principal | None, tenant_id: str, facility_id: str) -> schemas.Facility:
         facility, private, role = await _visible_facility_role(db, principal, tenant_id, facility_id)
-        return facility_schema(facility, private=private, role=role)
+        finance = False
+        if role is not None and principal is not None:
+            member = await db.get(FacilityStaff, (facility.id, principal.user_id))
+            finance = can_view_finance(role, member.finance_access if member else False)
+        return facility_schema(facility, private=private, role=role, finance=finance)
 
     async def update(
         self, db: AsyncSession, principal: Principal, facility_id: str, body: schemas.FacilityPatch
@@ -444,18 +455,7 @@ class FacilityService:
         await require_facility_role(db, principal, facility.id, ADMIN)
         rows = list(await db.scalars(select(FacilityStaff).where(FacilityStaff.facility_id == facility.id).order_by(FacilityStaff.created_at)))
         names = await get_services().profiles(principal.tenant_id, [s.user_id for s in rows])
-        return [
-            schemas.StaffMember(
-                facility_id=s.facility_id,
-                user_id=s.user_id,
-                role=s.role,
-                created_at=s.created_at,
-                full_name=(names.get(s.user_id) or {}).get("full_name"),
-                email=(names.get(s.user_id) or {}).get("email"),
-                username=(names.get(s.user_id) or {}).get("username"),
-            )
-            for s in rows
-        ]
+        return [_member_schema(s, names.get(s.user_id)) for s in rows]
 
     async def add_staff(
         self, db: AsyncSession, principal: Principal, facility_id: str, body: schemas.StaffMemberInput
@@ -467,12 +467,50 @@ class FacilityService:
         try:
             await db.flush()
             await _stage_staff_event(db, facility, principal, user_id=body.user_id, role=body.role, change="added")
+            await access_audit.record(
+                db, tenant_id=facility.tenant_id, entity_type="facility", entity_id=facility.id, action="member_added",
+                actor_id=principal.user_id, subject_user_id=body.user_id, detail={"role": body.role, "finance_access": False},
+            )
             await db.commit()
         except IntegrityError as exc:
             await db.rollback()
             raise conflict("User already has a role at this facility") from exc
         await db.refresh(member)
-        return schemas.StaffMember(facility_id=member.facility_id, user_id=member.user_id, role=member.role, created_at=member.created_at)
+        return _member_schema(member)
+
+    async def update_staff(
+        self, db: AsyncSession, principal: Principal, facility_id: str, user_id: str, body: schemas.StaffMemberPatch
+    ) -> schemas.StaffMember:
+        """Change a member's role and/or finance access. The facility always keeps a facility_admin."""
+        facility = await get_facility(db, principal.tenant_id, facility_id, for_update=True)  # serialises admin changes
+        await require_facility_role(db, principal, facility.id, ADMIN)
+        member = await db.scalar(
+            select(FacilityStaff).where(FacilityStaff.facility_id == facility.id, FacilityStaff.user_id == user_id).with_for_update()
+        )
+        if member is None:
+            raise not_found("Staff member")
+        changes = body.model_dump(exclude_unset=True, exclude_none=True)
+        before = {"role": member.role, "finance_access": bool(member.finance_access)}
+        new_role = changes.get("role", member.role)
+        if member.role == "facility_admin" and new_role != "facility_admin":
+            await _guard_last_admin(db, facility.id)
+        member.role = new_role
+        if "finance_access" in changes:
+            member.finance_access = bool(changes["finance_access"])
+        after = {"role": member.role, "finance_access": bool(member.finance_access)}
+        if after != before:
+            member.updated_at = utcnow()
+            if after["role"] != before["role"]:
+                # "added" with the new role: consumers upsert the member's role (no separate change kind).
+                await _stage_staff_event(db, facility, principal, user_id=user_id, role=member.role, change="added")
+            await access_audit.record(
+                db, tenant_id=facility.tenant_id, entity_type="facility", entity_id=facility.id, action="member_updated",
+                actor_id=principal.user_id, subject_user_id=user_id, detail={"from": before, "to": after},
+            )
+        await db.commit()
+        await db.refresh(member)
+        names = await get_services().profiles(principal.tenant_id, [member.user_id])
+        return _member_schema(member, names.get(member.user_id))
 
     async def remove_staff(self, db: AsyncSession, principal: Principal, facility_id: str, user_id: str) -> None:
         facility = await get_facility(db, principal.tenant_id, facility_id, for_update=True)
@@ -481,40 +519,69 @@ class FacilityService:
         if member is None:
             raise not_found("Staff member")
         if member.role == "facility_admin":
-            admins = await db.scalar(
-                select(func.count()).select_from(FacilityStaff).where(
-                    FacilityStaff.facility_id == facility.id, FacilityStaff.role == "facility_admin"
-                )
-            )
-            if (admins or 0) <= 1:
-                raise conflict("A facility must keep at least one facility_admin")
+            await _guard_last_admin(db, facility.id)
         await db.delete(member)
         await _stage_staff_event(db, facility, principal, user_id=user_id, role=member.role, change="removed")
+        await access_audit.record(
+            db, tenant_id=facility.tenant_id, entity_type="facility", entity_id=facility.id, action="member_removed",
+            actor_id=principal.user_id, subject_user_id=user_id, detail={"role": member.role},
+        )
         await db.commit()
 
+    async def access_history(self, db: AsyncSession, principal: Principal, facility_id: str) -> list[access_audit.AccessAuditView]:
+        facility = await get_facility(db, principal.tenant_id, facility_id)
+        await require_facility_role(db, principal, facility.id, ADMIN)
+        return await access_audit.history(db, facility.tenant_id, "facility", facility.id)
+
+    async def finance_allowed(self, db: AsyncSession, tenant_id: str, facility_id: str, user_id: str) -> bool:
+        member = await db.scalar(
+            select(FacilityStaff)
+            .join(Facility, Facility.id == FacilityStaff.facility_id)
+            .where(FacilityStaff.facility_id == facility_id, FacilityStaff.user_id == user_id, Facility.tenant_id == tenant_id)
+        )
+        return member is not None and can_view_finance(member.role, member.finance_access)
 
     # ── Invitations ─────────────────────────────────────────────────────────────────────────
 
     async def invite(self, db: AsyncSession, principal: Principal, facility_id: str, body: schemas.InvitationInput) -> schemas.Invitation:
         facility = await get_facility(db, principal.tenant_id, facility_id)
         await require_facility_role(db, principal, facility.id, ADMIN)
+        email = body.email.strip().lower()
+        now = utcnow()
+        # An expired invitation no longer blocks inviting the same address again.
+        await db.execute(
+            update(FacilityInvitation)
+            .where(
+                FacilityInvitation.facility_id == facility.id,
+                FacilityInvitation.email == email,
+                FacilityInvitation.status == "pending",
+                FacilityInvitation.expires_at <= now,
+            )
+            .values(status="revoked", revoked_at=now)
+        )
         token = secrets.token_urlsafe(32)
         inv = FacilityInvitation(
             id=str(ULID()),
             tenant_id=facility.tenant_id,
             facility_id=facility.id,
-            email=body.email.strip().lower(),
+            email=email,
             role=body.role,
+            finance_access=body.finance_access,
             token_hash=_token_hash(token),
             invited_by=principal.user_id,
-            expires_at=utcnow() + timedelta(days=INVITATION_DAYS),
+            expires_at=now + timedelta(days=INVITATION_DAYS),
         )
         db.add(inv)
         try:
-            await db.commit()
+            await db.flush()
         except IntegrityError as exc:
             await db.rollback()
             raise conflict("This e-mail already has a pending invitation to this facility") from exc
+        await access_audit.record(
+            db, tenant_id=facility.tenant_id, entity_type="facility", entity_id=facility.id, action="invitation_created",
+            actor_id=principal.user_id, invitation_id=inv.id, detail={"role": inv.role, "finance_access": inv.finance_access},
+        )
+        await db.commit()
         await db.refresh(inv)
         sent = False
         if not facility.is_test:  # test facilities send nothing
@@ -537,11 +604,15 @@ class FacilityService:
     async def revoke_invitation(self, db: AsyncSession, principal: Principal, facility_id: str, invitation_id: str) -> None:
         facility = await get_facility(db, principal.tenant_id, facility_id)
         await require_facility_role(db, principal, facility.id, ADMIN)
-        inv = await db.get(FacilityInvitation, invitation_id)
+        inv = await db.scalar(select(FacilityInvitation).where(FacilityInvitation.id == invitation_id).with_for_update())
         if inv is None or inv.facility_id != facility.id:
             raise not_found("Invitation")
         if inv.status == "pending":
-            inv.status = "revoked"
+            inv.status, inv.revoked_by, inv.revoked_at = "revoked", principal.user_id, utcnow()
+            await access_audit.record(
+                db, tenant_id=facility.tenant_id, entity_type="facility", entity_id=facility.id, action="invitation_revoked",
+                actor_id=principal.user_id, invitation_id=inv.id, detail={"role": inv.role},
+            )
             await db.commit()
 
     async def _by_token(self, db: AsyncSession, tenant_id: str, token: str, *, for_update: bool = False) -> tuple[FacilityInvitation, Facility]:
@@ -558,22 +629,55 @@ class FacilityService:
         inv, facility = await self._by_token(db, principal.tenant_id, token)
         status = "expired" if inv.status == "pending" and inv.expires_at < utcnow() else inv.status
         return schemas.InvitationPreview(
-            facility_id=facility.id, facility_name=facility.name, facility_type=facility.type, email=inv.email, role=inv.role, status=status
+            facility_id=facility.id, facility_name=facility.name, facility_type=facility.type, email=inv.email, role=inv.role,
+            finance_access=bool(inv.finance_access), status=status,
         )
 
     async def accept_invitation(self, db: AsyncSession, principal: Principal, token: str) -> schemas.StaffMember:
+        """Join with the invited role and finance access. Single use; the account must sign in with the
+        invited e-mail and have verified it. An existing member keeps their current access."""
         inv, facility = await self._by_token(db, principal.tenant_id, token, for_update=True)
         if inv.status != "pending" or inv.expires_at < utcnow():
             raise conflict("This invitation is no longer valid")
+        await access_audit.require_invited_account(principal, inv.email)
         member = await db.get(FacilityStaff, (facility.id, principal.user_id))
         if member is None:
-            member = FacilityStaff(facility_id=facility.id, user_id=principal.user_id, role=inv.role)
+            member = FacilityStaff(facility_id=facility.id, user_id=principal.user_id, role=inv.role, finance_access=bool(inv.finance_access))
             db.add(member)
             await _stage_staff_event(db, facility, principal, user_id=principal.user_id, role=inv.role, change="added")
         inv.status, inv.accepted_by, inv.accepted_at = "accepted", principal.user_id, utcnow()
+        await access_audit.record(
+            db, tenant_id=facility.tenant_id, entity_type="facility", entity_id=facility.id, action="invitation_accepted",
+            actor_id=principal.user_id, subject_user_id=principal.user_id, invitation_id=inv.id,
+            detail={"role": member.role, "finance_access": bool(member.finance_access)},
+        )
         await db.commit()
         await db.refresh(member)
-        return schemas.StaffMember(facility_id=member.facility_id, user_id=member.user_id, role=member.role, created_at=member.created_at)
+        return _member_schema(member)
+
+
+async def _guard_last_admin(db: AsyncSession, facility_id: str) -> None:
+    admins = await db.scalar(
+        select(func.count()).select_from(FacilityStaff).where(FacilityStaff.facility_id == facility_id, FacilityStaff.role == "facility_admin")
+    )
+    if (admins or 0) <= 1:
+        raise conflict("A facility must keep at least one facility_admin")
+
+
+def _member_schema(member: FacilityStaff, person: dict | None = None) -> schemas.StaffMember:
+    person = person or {}
+    return schemas.StaffMember(
+        facility_id=member.facility_id,
+        user_id=member.user_id,
+        role=member.role,  # type: ignore[arg-type]
+        created_at=member.created_at,
+        finance_access=bool(member.finance_access),
+        can_view_finance=can_view_finance(member.role, member.finance_access),
+        updated_at=member.updated_at,
+        full_name=person.get("full_name"),
+        email=person.get("email"),
+        username=person.get("username"),
+    )
 
 
 def _token_hash(token: str) -> str:
@@ -582,8 +686,9 @@ def _token_hash(token: str) -> str:
 
 def _invitation_schema(inv: FacilityInvitation, *, token: str | None = None) -> schemas.Invitation:
     return schemas.Invitation(
-        id=inv.id, facility_id=inv.facility_id, email=inv.email, role=inv.role, status=inv.status,
-        created_at=inv.created_at, expires_at=inv.expires_at, accepted_at=inv.accepted_at, token=token,
+        id=inv.id, facility_id=inv.facility_id, email=inv.email, role=inv.role, finance_access=bool(inv.finance_access),
+        status=inv.status, created_at=inv.created_at, expires_at=inv.expires_at, accepted_at=inv.accepted_at,
+        revoked_at=inv.revoked_at, token=token,
     )
 
 

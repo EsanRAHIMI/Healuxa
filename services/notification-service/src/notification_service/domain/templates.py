@@ -112,7 +112,7 @@ class Template:
 
 
 DEFAULT_CHANNELS = ("in_app", "push", "email")
-SECRET_KINDS = frozenset({"reset_link", "invite_link", "claim_link"})
+SECRET_KINDS = frozenset({"reset_link", "invite_link", "claim_link", "verify_link"})
 REDACTED = "[link hidden]"
 _TOKEN = re.compile(r"^[A-Za-z0-9_-]{20,128}$")
 
@@ -499,6 +499,35 @@ _TEMPLATES = [
             ),
         },
     ),
+    # Requested by identity-service (POST /v1/auth/email-verification). Email only: never the inbox or push.
+    Template(
+        key="account.email_verification",
+        category="account",
+        channels=("email",),
+        params={"link": "verify_link"},
+        essential=True,
+        secret_ttl_seconds=86400,
+        texts={
+            "en": (
+                "Confirm your e-mail for Healuxa",
+                "Hi,\n\nPlease confirm that this e-mail address belongs to your Healuxa account:\n\n{link}\n\n"
+                "The link works once and expires in 24 hours. If you didn't ask for this, you can ignore this email.\n\n"
+                "The Healuxa team",
+            ),
+            "ar": (
+                "أكّد بريدك الإلكتروني في Healuxa",
+                "مرحبًا،\n\nيرجى تأكيد أن عنوان البريد الإلكتروني هذا يخص حسابك في Healuxa:\n\n{link}\n\n"
+                "يعمل الرابط مرة واحدة وتنتهي صلاحيته خلال 24 ساعة. إذا لم تطلب ذلك، يمكنك تجاهل هذه الرسالة.\n\n"
+                "فريق Healuxa",
+            ),
+            "fa": (
+                "تأیید ایمیل شما در Healuxa",
+                "سلام،\n\nلطفاً تأیید کنید که این نشانی ایمیل متعلق به حساب Healuxa شماست:\n\n{link}\n\n"
+                "این پیوند یک بار کار می‌کند و تا ۲۴ ساعت معتبر است. اگر شما درخواست نداده‌اید، این ایمیل را نادیده بگیرید.\n\n"
+                "تیم Healuxa",
+            ),
+        },
+    ),
     Template(
         key="marketing.newsletter",
         category="marketing",
@@ -572,6 +601,14 @@ def _format_param(kind: str, value: object, locale: str, *, reveal: bool = False
         from notification_service.config import settings
 
         return f"{settings.site_url.rstrip('/')}/{locale}/reset-password?token={value}"
+    if kind == "verify_link":
+        if not isinstance(value, str) or not _TOKEN.match(value):
+            raise TemplateError("verification token expected")
+        if not reveal:
+            return REDACTED
+        from notification_service.config import settings
+
+        return f"{settings.site_url.rstrip('/')}/{locale}/verify-email?token={value}"
     raise TemplateError(f"unknown parameter kind {kind}")
 
 

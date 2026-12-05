@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Healuxa Provider Service API
-  version: 3.15.0
+  version: 3.16.0
   description: >
     Provider & Catalog Open Host Service. Owns typed providers, their professional credentials and
     verification, facilities (clinics/hospitals) and branches, provider–facility affiliations, the
@@ -247,6 +247,79 @@ paths:
                 required: [data]
                 properties:
                   data: { type: array, items: { $ref: "#/components/schemas/Affiliation" } }
+  /providers/{id}/ownership-invitation:
+    parameters:
+      - $ref: "#/components/parameters/ProviderId"
+    get:
+      operationId: getProfileOwnerInvitation
+      summary: The pending invitation for the doctor to own this profile, if any (owner or platform staff)
+      tags: [providers]
+      x-required-permission: providers:onboard
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [invitation]
+                properties:
+                  invitation: { oneOf: [{ $ref: "#/components/schemas/ClaimInvitation" }, { type: "null" }] }
+        "403": { $ref: "./_shared/components.yaml#/components/responses/Forbidden" }
+        "404": { $ref: "./_shared/components.yaml#/components/responses/NotFound" }
+    post:
+      operationId: inviteProfileOwner
+      summary: Invite the doctor's e-mail to own this profile (handover by the current owner or platform staff)
+      description: >
+        The current owner keeps full access until the doctor accepts at /{locale}/provider/claim/{token}
+        with an account whose verified sign-in e-mail is the invited one. Ownership then moves in one
+        transaction; the profile id and all linked data stay. A new invitation replaces a pending one; the
+        owner's own e-mail is refused (409). The response holds the token once.
+      tags: [providers]
+      x-required-permission: providers:onboard
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ClaimInvitationInput" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ClaimInvitation" }
+        "403": { $ref: "./_shared/components.yaml#/components/responses/Forbidden" }
+        "404": { $ref: "./_shared/components.yaml#/components/responses/NotFound" }
+        "409": { $ref: "./_shared/components.yaml#/components/responses/Conflict" }
+    delete:
+      operationId: revokeProfileOwnerInvitation
+      summary: Withdraw the pending ownership invitation, if any (owner or platform staff)
+      tags: [providers]
+      x-required-permission: providers:onboard
+      responses:
+        "204": { description: Withdrawn (or nothing was pending) }
+        "403": { $ref: "./_shared/components.yaml#/components/responses/Forbidden" }
+        "404": { $ref: "./_shared/components.yaml#/components/responses/NotFound" }
+  /providers/{id}/access-log:
+    parameters:
+      - $ref: "#/components/parameters/ProviderId"
+    get:
+      operationId: getProviderAccessLog
+      summary: Ownership invitations and transfers of this profile, newest first (owner or platform staff)
+      tags: [providers]
+      x-required-permission: providers:onboard
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { type: array, items: { $ref: "#/components/schemas/AccessAuditEntry" } }
+        "403": { $ref: "./_shared/components.yaml#/components/responses/Forbidden" }
+        "404": { $ref: "./_shared/components.yaml#/components/responses/NotFound" }
   /providers/{id}/services:
     parameters:
       - $ref: "#/components/parameters/ProviderId"
@@ -655,7 +728,11 @@ paths:
     post:
       operationId: acceptProviderClaim
       summary: Take over the invited doctor profile as the signed-in account
-      description: The account must sign in with the invited e-mail and must not already own a provider profile.
+      description: >
+        Single use. The account's sign-in e-mail must be the invited one and verified (403 with
+        errors[0].code `email_mismatch` or `email_unverified`), and the account must not already own a
+        provider profile. A handover also requires that ownership did not change since the invitation
+        was sent. Ownership moves atomically; the previous owner's access ends at once.
       tags: [providers]
       x-required-permission: providers:onboard
       requestBody:
@@ -693,7 +770,10 @@ paths:
   /facility-invitations/accept:
     post:
       operationId: acceptFacilityInvitation
-      summary: Join the facility with the invited role as the signed-in account
+      summary: Join the facility with the invited role and finance access as the signed-in account
+      description: >
+        Single use, before expiry. The account's sign-in e-mail must be the invited one and verified
+        (403 with errors[0].code `email_mismatch` or `email_unverified`). An existing member keeps their access.
       tags: [facilities]
       x-required-permission: facilities:onboard
       requestBody:
@@ -707,6 +787,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/StaffMember" }
+        "403": { $ref: "./_shared/components.yaml#/components/responses/Forbidden" }
         "404": { $ref: "./_shared/components.yaml#/components/responses/NotFound" }
         "409": { $ref: "./_shared/components.yaml#/components/responses/Conflict" }
   /facilities/{facility_id}/review:
@@ -835,6 +916,25 @@ paths:
     parameters:
       - $ref: "#/components/parameters/FacilityId"
       - { name: user_id, in: path, required: true, schema: { $ref: "./_shared/components.yaml#/components/schemas/Id" } }
+    patch:
+      operationId: updateFacilityStaff
+      summary: Change a member's role and/or finance access (facility_admin; the last admin cannot be demoted)
+      tags: [facilities]
+      x-required-permission: facilities:onboard
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/StaffMemberPatch" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StaffMember" }
+        "403": { $ref: "./_shared/components.yaml#/components/responses/Forbidden" }
+        "404": { $ref: "./_shared/components.yaml#/components/responses/NotFound" }
+        "409": { $ref: "./_shared/components.yaml#/components/responses/Conflict" }
     delete:
       operationId: removeFacilityStaff
       summary: Revoke a user's facility role (facility_admin; the last admin cannot be removed)
@@ -844,6 +944,26 @@ paths:
         "204": { description: Removed }
         "404": { $ref: "./_shared/components.yaml#/components/responses/NotFound" }
         "409": { $ref: "./_shared/components.yaml#/components/responses/Conflict" }
+  /facilities/{facility_id}/access-log:
+    parameters:
+      - $ref: "#/components/parameters/FacilityId"
+    get:
+      operationId: getFacilityAccessLog
+      summary: Invitations and membership changes of this facility, newest first (facility_admin)
+      tags: [facilities]
+      x-required-permission: facilities:onboard
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { type: array, items: { $ref: "#/components/schemas/AccessAuditEntry" } }
+        "403": { $ref: "./_shared/components.yaml#/components/responses/Forbidden" }
+        "404": { $ref: "./_shared/components.yaml#/components/responses/NotFound" }
   /facilities/{facility_id}/affiliations:
     parameters:
       - $ref: "#/components/parameters/FacilityId"
@@ -1213,10 +1333,12 @@ paths:
       - { name: provider_id, in: path, required: true, schema: { type: string, pattern: "^[A-Za-z0-9-]{10,36}$" } }
     post:
       operationId: inviteProviderOwner
-      summary: Invite the doctor's e-mail to take over an unclaimed profile (replaces a pending invitation)
+      summary: Invite the doctor's e-mail to own the profile (replaces a pending invitation)
       description: >
-        For profiles with no owning account (e.g. from a catalogue import). The e-mail carries a link to
-        /{locale}/provider/claim/{token}; the response holds the token once so the link can be copied.
+        A claim for a profile with no owning account (e.g. from a catalogue import), otherwise a handover
+        from the current owner (kind `transfer`, same rules as /providers/{id}/ownership-invitation). The
+        e-mail carries a link to /{locale}/provider/claim/{token}; the response holds the token once so the
+        link can be copied.
       tags: [admin]
       x-required-permission: providers:verify
       requestBody:
@@ -1507,7 +1629,7 @@ components:
             - { $ref: "#/components/schemas/OwnerAccount" }
             - { type: "null" }
         claim:
-          description: A pending invitation to claim an unclaimed profile.
+          description: A pending invitation to claim (unowned) or take over (handover) the profile.
           oneOf:
             - { $ref: "#/components/schemas/PendingClaim" }
             - { type: "null" }
@@ -1525,6 +1647,7 @@ components:
       properties:
         id: { type: string }
         email: { type: string }
+        kind: { type: string, enum: [claim, transfer], description: "claim = unowned profile; transfer = handover from the current owner" }
         created_at: { type: string, format: date-time }
         expires_at: { type: string, format: date-time }
     ClaimInvitationInput:
@@ -1541,10 +1664,12 @@ components:
         id: { type: string }
         provider_id: { type: string }
         email: { type: string }
+        kind: { type: string, enum: [claim, transfer], description: "claim = unowned profile; transfer = handover from the current owner" }
         status: { type: string, enum: [pending, accepted, revoked] }
         created_at: { type: string, format: date-time }
         expires_at: { type: string, format: date-time }
         accepted_at: { type: [string, "null"], format: date-time }
+        revoked_at: { type: [string, "null"], format: date-time }
         token: { type: [string, "null"], description: "Only when created: the secret for the claim link, shown once" }
         email_sent: { type: [boolean, "null"], description: Only when created - whether the e-mail was queued }
     ClaimPreview:
@@ -1557,7 +1682,26 @@ components:
         type: { $ref: "#/components/schemas/ProviderType" }
         specialties: { type: array, items: { type: string } }
         email: { type: string }
+        kind: { type: string, enum: [claim, transfer] }
         status: { type: string, enum: [pending, accepted, revoked, expired] }
+    AccessAuditEntry:
+      type: object
+      required: [id, action, actor_id, detail, created_at]
+      properties:
+        id: { type: string }
+        action:
+          type: string
+          enum: [invitation_created, invitation_revoked, invitation_accepted, ownership_claimed, ownership_transferred, member_added, member_updated, member_removed]
+        actor_id: { type: string }
+        actor_name: { type: [string, "null"] }
+        subject_user_id: { type: [string, "null"] }
+        subject_name: { type: [string, "null"] }
+        invitation_id: { type: [string, "null"] }
+        detail:
+          type: object
+          additionalProperties: true
+          description: Ids and enum values only - role, finance_access, kind, previous_user_id, or from/to for member_updated.
+        created_at: { type: string, format: date-time }
     ClaimResult:
       type: object
       required: [provider_id, display_name]
@@ -1991,6 +2135,7 @@ components:
         platform_fee_bps: { type: [integer, "null"], description: "Healuxa's commission for this business in basis points, set by the super admin (private view only); null = platform default." }
         private_view: { type: boolean, description: True when the caller sees the private view (facility staff or platform reviewers). }
         my_role: { oneOf: [{ $ref: "#/components/schemas/StaffRole" }, { type: "null" }], description: The caller's role at this facility. }
+        my_finance_access: { type: boolean, description: Whether the caller may see this facility's transactions (private view only). }
     FacilityField:
       type: string
       enum: [name, type, city, description, contact_email, public_email, phone, website, license_authority, license_number, accept_content_license, branches]
@@ -2060,6 +2205,7 @@ components:
       properties:
         email: { type: string, maxLength: 320 }
         role: { $ref: "#/components/schemas/StaffRole" }
+        finance_access: { type: boolean, default: false, description: Also let the member see the facility's transactions (implied for facility_admin and billing). }
         locale: { type: string, enum: [en, ar, fa], default: en, description: Language of the invitation e-mail. }
     Invitation:
       type: object
@@ -2069,10 +2215,12 @@ components:
         facility_id: { $ref: "./_shared/components.yaml#/components/schemas/Id" }
         email: { type: string }
         role: { $ref: "#/components/schemas/StaffRole" }
+        finance_access: { type: boolean }
         status: { type: string, enum: [pending, accepted, revoked] }
         created_at: { $ref: "./_shared/components.yaml#/components/schemas/Timestamp" }
         expires_at: { $ref: "./_shared/components.yaml#/components/schemas/Timestamp" }
         accepted_at: { type: [string, "null"], format: date-time }
+        revoked_at: { type: [string, "null"], format: date-time }
         token: { type: [string, "null"], description: Only in the response that creates the invitation. }
         email_sent: { type: [boolean, "null"], description: Only in the creating response; whether the invitation e-mail was queued. }
     InvitationToken:
@@ -2090,6 +2238,7 @@ components:
         facility_type: { $ref: "#/components/schemas/FacilityType" }
         email: { type: string }
         role: { $ref: "#/components/schemas/StaffRole" }
+        finance_access: { type: boolean }
         status: { type: string, enum: [pending, accepted, revoked, expired] }
     Branch:
       type: object
@@ -2147,10 +2296,19 @@ components:
         facility_id: { $ref: "./_shared/components.yaml#/components/schemas/Id" }
         user_id: { $ref: "./_shared/components.yaml#/components/schemas/Id" }
         role: { $ref: "#/components/schemas/StaffRole" }
+        finance_access: { type: boolean, description: Finance access granted on top of the role. }
+        can_view_finance: { type: boolean, description: "Whether the member may see the facility's transactions (facility_admin, billing or finance_access)." }
         created_at: { $ref: "./_shared/components.yaml#/components/schemas/Timestamp" }
+        updated_at: { type: [string, "null"], format: date-time }
         full_name: { type: [string, "null"], description: From identity-service (staff list only). }
         email: { type: [string, "null"], description: Sign-in e-mail (staff list only). }
         username: { type: [string, "null"] }
+    StaffMemberPatch:
+      type: object
+      additionalProperties: false
+      properties:
+        role: { $ref: "#/components/schemas/StaffRole" }
+        finance_access: { type: boolean }
     StaffMemberInput:
       type: object
       additionalProperties: false

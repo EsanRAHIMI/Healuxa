@@ -8,6 +8,7 @@ from datetime import datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Header, Query, Request, Response
+from healuxa_py_common.errors import ApiError
 from healuxa_py_common.middleware.auth import Principal
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
@@ -20,6 +21,7 @@ from payment_service.domain.ledger import payment_balance
 from payment_service.domain.reconciliation import import_settlements, reconciliation_report, settlement_report
 from payment_service.domain.webhooks import handle_webhook
 from payment_service.events.publisher import money
+from payment_service.infra.catalog import CatalogUnavailable, get_catalog
 from payment_service.infra.db import SessionLocal
 from payment_service.infra.models import Dispute, LedgerEntry, LedgerJournal, PayeeMember, Payment
 
@@ -37,6 +39,15 @@ class ImportIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     from_: datetime = Field(alias="from")
     to: datetime
+
+
+async def _facility_finance_access(principal: Principal, facility_id: str) -> bool:
+    if not 10 <= len(facility_id) <= 36:
+        return False
+    try:
+        return await get_catalog().facility_finance_access(principal.tenant_id, facility_id, principal.user_id)
+    except CatalogUnavailable:
+        raise ApiError(status=503, code="service_unavailable", title="Service unavailable", detail="Access could not be checked; try again shortly") from None
 
 
 @router.post("/payments/webhooks/{gateway}", status_code=204)
@@ -109,6 +120,10 @@ async def get_settlement_report(
                 PayeeMember.user_id == principal.user_id,
             )
         )
+        # A facility's members with finance access (granted in the facility portal) see its transactions
+        # too; asked live, so a revoked grant stops working at once.
+        if member is None and payee_type == "facility" and await _facility_finance_access(principal, payee_id):
+            member = True
         if member is None:
             raise not_found("Payee")
     return await settlement_report(db, principal.tenant_id, payee_type, payee_id, start, to)

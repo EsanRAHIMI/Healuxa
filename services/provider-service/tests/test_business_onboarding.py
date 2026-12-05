@@ -115,6 +115,11 @@ async def test_invitation_link_adds_staff_once(client: AsyncClient, services) ->
 
     preview = await ok(await client.post("/v1/facility-invitations/preview", json={"token": token}, headers=user(scheduler)))
     assert preview["facility_name"] == "Healuxa Test Lab" and preview["role"] == "scheduler" and preview["status"] == "pending"
+    # The invited e-mail must be the account's sign-in e-mail, and verified.
+    services.names[scheduler] = {"user_id": scheduler, "full_name": "Sara Desk", "email": "desk@clinic.example", "username": "sara.desk"}
+    unverified = await client.post("/v1/facility-invitations/accept", json={"token": token}, headers=user(scheduler))
+    assert unverified.status_code == 403 and unverified.json()["errors"][0]["code"] == "email_unverified"
+    services.names[scheduler]["email_verified"] = True
     member = await ok(await client.post("/v1/facility-invitations/accept", json={"token": token}, headers=user(scheduler)))
     assert member["user_id"] == scheduler and member["role"] == "scheduler"
     assert (await client.post("/v1/facility-invitations/accept", json={"token": token}, headers=user(stranger))).status_code == 409

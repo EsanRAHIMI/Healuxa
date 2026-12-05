@@ -59,6 +59,8 @@ async def test_unclaimed_profile_is_claimed_by_the_invited_email(client: AsyncCl
     services.names[doctor] = {"user_id": doctor, "full_name": "Other", "username": "other", "email": "other@example.com"}
     assert (await client.post(accept, json={"token": invitation["token"]}, headers=user(doctor))).status_code == 403
     services.names[doctor]["email"] = "doc@example.com"
+    assert (await client.post(accept, json={"token": invitation["token"]}, headers=user(doctor))).status_code == 403  # not verified
+    services.names[doctor]["email_verified"] = True
     claimed = await ok(await client.post(accept, json={"token": invitation["token"]}, headers=user(doctor)))
     assert claimed["provider_id"] == provider["id"]
     assert services.account_types[-1]["user_ids"] == [doctor]
@@ -66,15 +68,17 @@ async def test_unclaimed_profile_is_claimed_by_the_invited_email(client: AsyncCl
     mine = await ok(await client.get("/v1/providers/me", headers=user(doctor)))
     assert mine["id"] == provider["id"]
     assert (await client.post(accept, json={"token": invitation["token"]}, headers=user(doctor))).status_code == 409
-    # A claimed profile cannot be invited again
-    assert (await client.post(url, json={"email": "x@example.com"}, headers=staff())).status_code == 409
+    # The owner's own e-mail cannot be invited again; another e-mail becomes a handover invitation
+    assert (await client.post(url, json={"email": "doc@example.com"}, headers=staff())).status_code == 409
+    handover = await ok(await client.post(url, json={"email": "x@example.com"}, headers=staff()), 201)
+    assert handover["kind"] == "transfer"
 
 
 async def test_an_account_with_a_profile_cannot_claim_another(client: AsyncClient, services) -> None:
     provider = await _unclaimed(client, f"Dr. Second {ULID()}")
     doctor = new_user()
     await create_provider(client, doctor)
-    services.names[doctor] = {"user_id": doctor, "full_name": None, "username": None, "email": "two@example.com"}
+    services.names[doctor] = {"user_id": doctor, "full_name": None, "username": None, "email": "two@example.com", "email_verified": True}
     inv = await ok(await client.post(f"/v1/admin/providers/{provider['id']}/claim-invitation", json={"email": "two@example.com"}, headers=staff()), 201)
     res = await client.post("/v1/provider-invitations/accept", json={"token": inv["token"]}, headers=user(doctor))
     assert res.status_code == 409
@@ -86,7 +90,7 @@ async def test_withdrawn_invitation_cannot_be_used(client: AsyncClient, services
     inv = await ok(await client.post(url, json={"email": "w@example.com"}, headers=staff()), 201)
     assert (await client.delete(url, headers=staff())).status_code == 204
     doctor = new_user()
-    services.names[doctor] = {"user_id": doctor, "full_name": None, "username": None, "email": "w@example.com"}
+    services.names[doctor] = {"user_id": doctor, "full_name": None, "username": None, "email": "w@example.com", "email_verified": True}
     assert (await client.post("/v1/provider-invitations/accept", json={"token": inv["token"]}, headers=user(doctor))).status_code == 409
 
 

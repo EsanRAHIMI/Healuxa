@@ -222,6 +222,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/email-verification": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * E-mail a single-use verification link to the caller's own sign-in address
+         * @description Invalidates earlier unused links and e-mails a new one (valid 24 hours) to /{locale}/verify-email. Nothing is sent when the account is already verified or signs in without an e-mail address. A completed password reset also verifies the e-mail. Invitations to own a doctor profile or to join a facility are accepted only by a verified account. 429 when asked too often.
+         */
+        post: operations["authEmailVerification"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/email-verification/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm the sign-in e-mail with the token from the link
+         * @description Burns the token and records the e-mail as verified, while it is still the account's sign-in e-mail. Works without a session. 422 `unprocessable` when the token is unknown, used, replaced or expired.
+         */
+        post: operations["authEmailVerificationConfirm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/internal/users/profiles": {
         parameters: {
             query?: never;
@@ -601,6 +641,8 @@ export interface components {
              */
             account_number: string | null;
             email: string | null;
+            /** @description Whether the sign-in e-mail has been proven (verification link or password reset). */
+            email_verified?: boolean;
             full_name: string | null;
             phone: string | null;
             country: string | null;
@@ -699,6 +741,20 @@ export interface components {
              * @enum {string}
              */
             locale?: "en" | "ar" | "fa";
+        };
+        EmailVerificationRequest: {
+            /**
+             * @description Language of the e-mail; defaults to the account's.
+             * @enum {string}
+             */
+            locale?: "en" | "ar" | "fa";
+        };
+        EmailVerificationResult: {
+            /** @enum {string} */
+            status: "sent" | "already_verified" | "not_email";
+        };
+        EmailVerificationConfirm: {
+            token: string;
         };
         PasswordResetConfirm: {
             token: string;
@@ -1210,6 +1266,64 @@ export interface operations {
             422: components["responses"]["Unprocessable"];
         };
     };
+    authEmailVerification: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["EmailVerificationRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailVerificationResult"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["RateLimited"];
+            /** @description The e-mail could not be queued; try again shortly. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    authEmailVerificationConfirm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailVerificationConfirm"];
+            };
+        };
+        responses: {
+            /** @description E-mail verified */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: components["responses"]["Unprocessable"];
+        };
+    };
     getUserProfiles: {
         parameters: {
             query?: never;
@@ -1237,6 +1351,8 @@ export interface operations {
                             full_name: string | null;
                             username: string | null;
                             email: string | null;
+                            /** @description Whether the sign-in e-mail has been proven (verification link or password reset). */
+                            email_verified?: boolean;
                         }[];
                     };
                 };

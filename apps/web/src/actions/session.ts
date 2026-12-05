@@ -6,7 +6,7 @@ import { redirect } from "next/navigation";
 
 import { act, invalid } from "@/lib/actions";
 import { recordConversion } from "@/lib/analytics/server";
-import { anonymousApi, forwardedHeaders } from "@/lib/api";
+import { anonymousApi, forwardedHeaders, userApi } from "@/lib/api";
 import { safeNext } from "@/lib/auth/session";
 import {
   THEME_COOKIE,
@@ -234,4 +234,34 @@ async function visitorCountry(): Promise<{ country?: string }> {
     .trim()
     .toUpperCase();
   return /^[A-Z]{2}$/.test(code) ? { country: code } : {};
+}
+
+/** E-mail a verification link to the signed-in account's own address (needed to accept invitations). */
+export async function requestEmailVerificationAction(_prev: FormState, fd: FormData): Promise<FormState> {
+  return act(fd, async (locale) => {
+    const t = getT(locale);
+    const api = await userApi();
+    const result = await unwrap(
+      api.identity.POST("/auth/email-verification", { body: { locale: locale === "ar" || locale === "fa" ? locale : "en" } }),
+    );
+    const me = await unwrap(api.identity.GET("/auth/me")).catch(() => null);
+    if (result.status === "already_verified") return t("access.verifyAlready");
+    if (result.status === "not_email") return { ok: false, message: t("access.verifyNotEmail"), at: Date.now() };
+    return t("access.verifySent", { email: me?.email ?? "" });
+  });
+}
+
+/** The link from the verification e-mail: works without a session. */
+export async function confirmEmailVerificationAction(_prev: FormState, fd: FormData): Promise<FormState> {
+  return act(
+    fd,
+    async (locale) => {
+      const token = str(fd, "token");
+      if (!/^[A-Za-z0-9_-]{20,128}$/.test(token)) return { ok: false, message: getT(locale)("access.verifyInvalid"), at: Date.now() };
+      const api = await anonymousApi();
+      await unwrap(api.identity.POST("/auth/email-verification/confirm", { body: { token } }));
+      return getT(locale)("access.verifyDone");
+    },
+    (l) => ({ unprocessable: getT(l)("access.verifyInvalid") }),
+  );
 }
