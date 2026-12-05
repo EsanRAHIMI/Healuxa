@@ -13,6 +13,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from provider_service.infra.models import FacilityStaff, Provider
 
 PROVIDER_STAFF_PERMISSION = "providers:verify"
+# Facility roles that always see the facility's transactions; others only with finance_access granted.
+FINANCE_ROLES = ("facility_admin", "billing")
 FACILITY_STAFF_PERMISSION = "facilities:verify"
 
 
@@ -70,3 +72,11 @@ async def require_facility_role(
     if role not in set(roles):
         raise forbidden("Requires a facility role: " + ", ".join(sorted(roles)))
     return role
+
+
+def can_view_finance(role: str | None, finance_access: bool | None) -> bool:
+    return role in FINANCE_ROLES or (role is not None and bool(finance_access))
+
+
+async def facility_membership(db: AsyncSession, user_id: str, facility_id: str) -> FacilityStaff | None:
+    return await db.get(FacilityStaff, (facility_id, user_id))

@@ -253,6 +253,8 @@ class Facility(BaseModel):
     private_view: bool = False
     #: the caller's role at this facility, if any
     my_role: StaffRole | None = None
+    #: whether the caller may see this facility's transactions (private view only)
+    my_finance_access: bool = False
 
 
 class BranchInput(StrictModel):
@@ -337,15 +339,29 @@ class StaffMember(BaseModel):
     user_id: str
     role: StaffRole
     created_at: datetime
+    #: finance access granted on top of the role
+    finance_access: bool = False
+    #: whether this member may see the facility's transactions (facility_admin, billing or finance_access)
+    can_view_finance: bool = False
+    updated_at: datetime | None = None
     #: from identity-service when available (staff list only)
     full_name: str | None = None
     email: str | None = None
     username: str | None = None
 
 
+class StaffMemberPatch(StrictModel):
+    """Change a member's role and/or finance access (facility_admin only)."""
+
+    role: StaffRole | None = None
+    finance_access: bool | None = None
+
+
 class InvitationInput(StrictModel):
     email: str = Field(max_length=320, pattern=_EMAIL)
     role: StaffRole
+    #: also let the member see the facility's transactions (implied for facility_admin and billing)
+    finance_access: bool = False
     #: language of the invitation e-mail
     locale: Literal["en", "ar", "fa"] = "en"
 
@@ -355,10 +371,12 @@ class Invitation(BaseModel):
     facility_id: str
     email: str
     role: StaffRole
+    finance_access: bool = False
     status: Literal["pending", "accepted", "revoked"]
     created_at: datetime
     expires_at: datetime
     accepted_at: datetime | None = None
+    revoked_at: datetime | None = None
     #: only in the response that creates it: the secret for the acceptance link (shown once)
     token: str | None = None
     #: only in the response that creates it: whether the invitation e-mail was queued
@@ -373,6 +391,7 @@ class InvitationPreview(BaseModel):
     facility_type: FacilityType
     email: str
     role: StaffRole
+    finance_access: bool = False
     status: Literal["pending", "accepted", "revoked", "expired"]
 
 

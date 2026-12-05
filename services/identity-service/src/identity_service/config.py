@@ -28,6 +28,10 @@ class Settings(ServiceSettings):
     password_reset_window_seconds: int = 3600
     password_reset_max_per_identifier: int = 5
     password_reset_max_per_ip: int = 20
+    # E-mail verification (POST /v1/auth/email-verification): single-use link, rate limited per account.
+    email_verification_ttl_seconds: int = 86400
+    email_verification_window_seconds: int = 3600
+    email_verification_max_per_user: int = 5
     # notification-service delivers the reset e-mail (POST /v1/notifications/send, service token).
     notification_service_url: str = "http://localhost:8022"
     service_auth_client_id: str = "healuxa-internal"

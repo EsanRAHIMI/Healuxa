@@ -69,7 +69,7 @@ async def test_profiles_batch_returns_names_for_service_callers(client, service_
     res = await client.post("/v1/internal/users/profiles", json={"user_ids": [user_id, str(ULID())]}, headers=bearer)
     assert res.status_code == 200, res.text
     [profile] = res.json()["data"]
-    assert profile == {"user_id": user_id, "full_name": "Reza Staff", "username": profile["username"], "email": email.lower()}
+    assert profile == {"user_id": user_id, "full_name": "Reza Staff", "username": profile["username"], "email": email.lower(), "email_verified": False}
     as_user = await client.post("/v1/internal/users/profiles", json={"user_ids": [user_id]}, headers={"Authorization": f"Bearer {access}"})
     assert as_user.status_code == 403
 

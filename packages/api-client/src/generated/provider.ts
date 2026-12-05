@@ -154,6 +154,49 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/providers/{id}/ownership-invitation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ProviderId"];
+            };
+            cookie?: never;
+        };
+        /** The pending invitation for the doctor to own this profile, if any (owner or platform staff) */
+        get: operations["getProfileOwnerInvitation"];
+        put?: never;
+        /**
+         * Invite the doctor's e-mail to own this profile (handover by the current owner or platform staff)
+         * @description The current owner keeps full access until the doctor accepts at /{locale}/provider/claim/{token} with an account whose verified sign-in e-mail is the invited one. Ownership then moves in one transaction; the profile id and all linked data stay. A new invitation replaces a pending one; the owner's own e-mail is refused (409). The response holds the token once.
+         */
+        post: operations["inviteProfileOwner"];
+        /** Withdraw the pending ownership invitation, if any (owner or platform staff) */
+        delete: operations["revokeProfileOwnerInvitation"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/providers/{id}/access-log": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ProviderId"];
+            };
+            cookie?: never;
+        };
+        /** Ownership invitations and transfers of this profile, newest first (owner or platform staff) */
+        get: operations["getProviderAccessLog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/providers/{id}/services": {
         parameters: {
             query?: never;
@@ -463,7 +506,7 @@ export interface paths {
         put?: never;
         /**
          * Take over the invited doctor profile as the signed-in account
-         * @description The account must sign in with the invited e-mail and must not already own a provider profile.
+         * @description Single use. The account's sign-in e-mail must be the invited one and verified (403 with errors[0].code `email_mismatch` or `email_unverified`), and the account must not already own a provider profile. A handover also requires that ownership did not change since the invitation was sent. Ownership moves atomically; the previous owner's access ends at once.
          */
         post: operations["acceptProviderClaim"];
         delete?: never;
@@ -498,7 +541,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Join the facility with the invited role as the signed-in account */
+        /**
+         * Join the facility with the invited role and finance access as the signed-in account
+         * @description Single use, before expiry. The account's sign-in e-mail must be the invited one and verified (403 with errors[0].code `email_mismatch` or `email_unverified`). An existing member keeps their access.
+         */
         post: operations["acceptFacilityInvitation"];
         delete?: never;
         options?: never;
@@ -600,6 +646,26 @@ export interface paths {
         post?: never;
         /** Revoke a user's facility role (facility_admin; the last admin cannot be removed) */
         delete: operations["removeFacilityStaff"];
+        options?: never;
+        head?: never;
+        /** Change a member's role and/or finance access (facility_admin; the last admin cannot be demoted) */
+        patch: operations["updateFacilityStaff"];
+        trace?: never;
+    };
+    "/facilities/{facility_id}/access-log": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                facility_id: components["parameters"]["FacilityId"];
+            };
+            cookie?: never;
+        };
+        /** Invitations and membership changes of this facility, newest first (facility_admin) */
+        get: operations["getFacilityAccessLog"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -906,8 +972,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Invite the doctor's e-mail to take over an unclaimed profile (replaces a pending invitation)
-         * @description For profiles with no owning account (e.g. from a catalogue import). The e-mail carries a link to /{locale}/provider/claim/{token}; the response holds the token once so the link can be copied.
+         * Invite the doctor's e-mail to own the profile (replaces a pending invitation)
+         * @description A claim for a profile with no owning account (e.g. from a catalogue import), otherwise a handover from the current owner (kind `transfer`, same rules as /providers/{id}/ownership-invitation). The e-mail carries a link to /{locale}/provider/claim/{token}; the response holds the token once so the link can be copied.
          */
         post: operations["inviteProviderOwner"];
         /** Withdraw the pending claim invitation, if any */
@@ -1109,7 +1175,7 @@ export interface components {
             needs: "review_licence" | "add_licence" | "activate" | null;
             /** @description The member account that manages this profile; null when unclaimed (e.g. imported). */
             owner?: components["schemas"]["OwnerAccount"] | null;
-            /** @description A pending invitation to claim an unclaimed profile. */
+            /** @description A pending invitation to claim (unowned) or take over (handover) the profile. */
             claim?: components["schemas"]["PendingClaim"] | null;
         };
         OwnerAccount: {
@@ -1121,6 +1187,11 @@ export interface components {
         PendingClaim: {
             id: string;
             email: string;
+            /**
+             * @description claim = unowned profile; transfer = handover from the current owner
+             * @enum {string}
+             */
+            kind?: "claim" | "transfer";
             /** Format: date-time */
             created_at: string;
             /** Format: date-time */
@@ -1140,6 +1211,11 @@ export interface components {
             id: string;
             provider_id: string;
             email: string;
+            /**
+             * @description claim = unowned profile; transfer = handover from the current owner
+             * @enum {string}
+             */
+            kind?: "claim" | "transfer";
             /** @enum {string} */
             status: "pending" | "accepted" | "revoked";
             /** Format: date-time */
@@ -1148,6 +1224,8 @@ export interface components {
             expires_at: string;
             /** Format: date-time */
             accepted_at?: string | null;
+            /** Format: date-time */
+            revoked_at?: string | null;
             /** @description Only when created: the secret for the claim link, shown once */
             token?: string | null;
             /** @description Only when created - whether the e-mail was queued */
@@ -1161,7 +1239,25 @@ export interface components {
             specialties: string[];
             email: string;
             /** @enum {string} */
+            kind?: "claim" | "transfer";
+            /** @enum {string} */
             status: "pending" | "accepted" | "revoked" | "expired";
+        };
+        AccessAuditEntry: {
+            id: string;
+            /** @enum {string} */
+            action: "invitation_created" | "invitation_revoked" | "invitation_accepted" | "ownership_claimed" | "ownership_transferred" | "member_added" | "member_updated" | "member_removed";
+            actor_id: string;
+            actor_name?: string | null;
+            subject_user_id?: string | null;
+            subject_name?: string | null;
+            invitation_id?: string | null;
+            /** @description Ids and enum values only - role, finance_access, kind, previous_user_id, or from/to for member_updated. */
+            detail: {
+                [key: string]: unknown;
+            };
+            /** Format: date-time */
+            created_at: string;
         };
         ClaimResult: {
             provider_id: string;
@@ -1535,6 +1631,8 @@ export interface components {
             private_view?: boolean;
             /** @description The caller's role at this facility. */
             my_role?: components["schemas"]["StaffRole"] | null;
+            /** @description Whether the caller may see this facility's transactions (private view only). */
+            my_finance_access?: boolean;
         };
         /** @enum {string} */
         FacilityField: "name" | "type" | "city" | "description" | "contact_email" | "public_email" | "phone" | "website" | "license_authority" | "license_number" | "accept_content_license" | "branches";
@@ -1596,6 +1694,11 @@ export interface components {
             email: string;
             role: components["schemas"]["StaffRole"];
             /**
+             * @description Also let the member see the facility's transactions (implied for facility_admin and billing).
+             * @default false
+             */
+            finance_access: boolean;
+            /**
              * @description Language of the invitation e-mail.
              * @default en
              * @enum {string}
@@ -1607,12 +1710,15 @@ export interface components {
             facility_id: components["schemas"]["Id"];
             email: string;
             role: components["schemas"]["StaffRole"];
+            finance_access?: boolean;
             /** @enum {string} */
             status: "pending" | "accepted" | "revoked";
             created_at: components["schemas"]["Timestamp"];
             expires_at: components["schemas"]["Timestamp"];
             /** Format: date-time */
             accepted_at?: string | null;
+            /** Format: date-time */
+            revoked_at?: string | null;
             /** @description Only in the response that creates the invitation. */
             token?: string | null;
             /** @description Only in the creating response; whether the invitation e-mail was queued. */
@@ -1627,6 +1733,7 @@ export interface components {
             facility_type: components["schemas"]["FacilityType"];
             email: string;
             role: components["schemas"]["StaffRole"];
+            finance_access?: boolean;
             /** @enum {string} */
             status: "pending" | "accepted" | "revoked" | "expired";
         };
@@ -1675,12 +1782,22 @@ export interface components {
             facility_id: components["schemas"]["Id"];
             user_id: components["schemas"]["Id"];
             role: components["schemas"]["StaffRole"];
+            /** @description Finance access granted on top of the role. */
+            finance_access?: boolean;
+            /** @description Whether the member may see the facility's transactions (facility_admin, billing or finance_access). */
+            can_view_finance?: boolean;
             created_at?: components["schemas"]["Timestamp"];
+            /** Format: date-time */
+            updated_at?: string | null;
             /** @description From identity-service (staff list only). */
             full_name?: string | null;
             /** @description Sign-in e-mail (staff list only). */
             email?: string | null;
             username?: string | null;
+        };
+        StaffMemberPatch: {
+            role?: components["schemas"]["StaffRole"];
+            finance_access?: boolean;
         };
         StaffMemberInput: {
             user_id: components["schemas"]["Id"];
@@ -2288,6 +2405,109 @@ export interface operations {
                     };
                 };
             };
+        };
+    };
+    getProfileOwnerInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ProviderId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        invitation: components["schemas"]["ClaimInvitation"] | null;
+                    };
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    inviteProfileOwner: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ProviderId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClaimInvitationInput"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClaimInvitation"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    revokeProfileOwnerInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ProviderId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Withdrawn (or nothing was pending) */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getProviderAccessLog: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ProviderId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AccessAuditEntry"][];
+                    };
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
         };
     };
     createServiceOffering: {
@@ -2942,6 +3162,7 @@ export interface operations {
                     "application/json": components["schemas"]["StaffMember"];
                 };
             };
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
         };
@@ -3146,6 +3367,62 @@ export interface operations {
             };
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+        };
+    };
+    updateFacilityStaff: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                facility_id: components["parameters"]["FacilityId"];
+                user_id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StaffMemberPatch"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffMember"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    getFacilityAccessLog: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                facility_id: components["parameters"]["FacilityId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AccessAuditEntry"][];
+                    };
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
         };
     };
     listFacilityAffiliations: {

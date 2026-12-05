@@ -24,3 +24,20 @@ async def test_commission_terms_include_the_business_rate() -> None:
 async def test_commission_terms_default_to_none() -> None:
     catalog = HttpCatalog("http://provider", transport=_transport({"business_share_bps": None, "proposal_id": None}))
     assert await catalog.commission_terms("t", "f", "p") == (None, None)
+
+
+def _finance_transport(status: int, body: dict | None = None) -> httpx.MockTransport:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/service-token"):
+            return httpx.Response(200, json={"access_token": "t", "expires_in": 300})
+        assert request.url.path == "/v1/internal/finance-access/facilities/f/members/u"
+        assert request.url.params["tenant_id"] == "t" and request.headers["Authorization"] == "Bearer t"
+        return httpx.Response(status, json=body or {})
+
+    return httpx.MockTransport(handler)
+
+
+async def test_facility_finance_access_is_read_from_provider_service() -> None:
+    assert await HttpCatalog("http://provider", transport=_finance_transport(200, {"allowed": True})).facility_finance_access("t", "f", "u")
+    assert not await HttpCatalog("http://provider", transport=_finance_transport(200, {"allowed": False})).facility_finance_access("t", "f", "u")
+    assert not await HttpCatalog("http://provider", transport=_finance_transport(404)).facility_finance_access("t", "f", "u")

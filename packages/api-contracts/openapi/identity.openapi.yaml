@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Healuxa Identity Service API
-  version: 3.9.0
+  version: 3.10.0
   description: >
     Enterprise IAM Open Host Service. Owns the security principal, sessions, tokens, roles,
     permissions, API keys, and service clients. Upstream Conformist to all services.
@@ -260,6 +260,51 @@ paths:
       responses:
         "204": { description: Password changed }
         "422": { $ref: "./_shared/components.yaml#/components/responses/Unprocessable" }
+  /auth/email-verification:
+    post:
+      operationId: authEmailVerification
+      summary: E-mail a single-use verification link to the caller's own sign-in address
+      description: >
+        Invalidates earlier unused links and e-mails a new one (valid 24 hours) to /{locale}/verify-email.
+        Nothing is sent when the account is already verified or signs in without an e-mail address. A
+        completed password reset also verifies the e-mail. Invitations to own a doctor profile or to join a
+        facility are accepted only by a verified account. 429 when asked too often.
+      tags: [auth]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EmailVerificationRequest" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EmailVerificationResult" }
+        "401": { $ref: "./_shared/components.yaml#/components/responses/Unauthorized" }
+        "429": { $ref: "./_shared/components.yaml#/components/responses/RateLimited" }
+        "503":
+          description: The e-mail could not be queued; try again shortly.
+          content:
+            application/json:
+              schema: { $ref: "./_shared/components.yaml#/components/schemas/Error" }
+  /auth/email-verification/confirm:
+    post:
+      operationId: authEmailVerificationConfirm
+      summary: Confirm the sign-in e-mail with the token from the link
+      description: >
+        Burns the token and records the e-mail as verified, while it is still the account's sign-in
+        e-mail. Works without a session. 422 `unprocessable` when the token is unknown, used, replaced or expired.
+      tags: [auth]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EmailVerificationConfirm" }
+      responses:
+        "204": { description: E-mail verified }
+        "422": { $ref: "./_shared/components.yaml#/components/responses/Unprocessable" }
   /internal/users/profiles:
     post:
       operationId: getUserProfiles
@@ -294,6 +339,7 @@ paths:
                         full_name: { type: [string, "null"] }
                         username: { type: [string, "null"] }
                         email: { type: [string, "null"] }
+                        email_verified: { type: boolean, description: Whether the sign-in e-mail has been proven (verification link or password reset). }
         "401": { $ref: "./_shared/components.yaml#/components/responses/Unauthorized" }
         "403": { $ref: "./_shared/components.yaml#/components/responses/Forbidden" }
   /internal/users/account-type:
@@ -732,6 +778,7 @@ components:
             then the order within that minute for that country (001, 002, ...).
           example: AEU2611251403001
         email: { type: [string, "null"] }
+        email_verified: { type: boolean, description: Whether the sign-in e-mail has been proven (verification link or password reset). }
         full_name: { type: [string, "null"] }
         phone: { type: [string, "null"] }
         country: { type: [string, "null"] }
@@ -831,6 +878,22 @@ components:
       properties:
         identifier: { type: string, minLength: 3, maxLength: 320 }
         locale: { type: string, enum: [en, ar, fa], description: language of the e-mail and link }
+    EmailVerificationRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        locale: { type: string, enum: [en, ar, fa], description: Language of the e-mail; defaults to the account's. }
+    EmailVerificationResult:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, enum: [sent, already_verified, not_email] }
+    EmailVerificationConfirm:
+      type: object
+      additionalProperties: false
+      required: [token]
+      properties:
+        token: { type: string, minLength: 20, maxLength: 128, pattern: "^[A-Za-z0-9_-]+$" }
     PasswordResetConfirm:
       type: object
       additionalProperties: false

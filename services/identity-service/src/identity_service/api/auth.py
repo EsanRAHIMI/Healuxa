@@ -17,13 +17,16 @@ from identity_service.api.deps import (
     get_redis_client,
     require_service_auth,
 )
-from identity_service.domain import password_reset
+from identity_service.domain import email_verification, password_reset
 from identity_service.domain.auth_service import auth_service
 from identity_service.domain.idempotency import validate_idempotency_key
 from identity_service.domain.schemas import (
     AccountResponse,
     AccountUpdate,
     DeleteAccountRequest,
+    EmailVerificationConfirm,
+    EmailVerificationRequest,
+    EmailVerificationResult,
     IntrospectRequest,
     IntrospectionResponse,
     LoginRequest,
@@ -160,6 +163,27 @@ async def auth_password_reset_confirm(
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
+@router.post("/email-verification", response_model=EmailVerificationResult)
+async def auth_email_verification(
+    db: AsyncSession = Depends(get_db),
+    redis=Depends(get_redis_client),
+    principal=Depends(get_current_principal),
+    body: EmailVerificationRequest | None = None,
+) -> EmailVerificationResult:
+    """E-mails a single-use verification link to the caller's own sign-in address."""
+    result = await email_verification.request_verification(
+        db, redis, user_id=principal.user_id, locale=body.locale if body else None
+    )
+    return EmailVerificationResult(status=result)  # type: ignore[arg-type]
+
+
+@router.post("/email-verification/confirm", status_code=status.HTTP_204_NO_CONTENT)
+async def auth_email_verification_confirm(body: EmailVerificationConfirm, db: AsyncSession = Depends(get_db)) -> Response:
+    """Confirms the sign-in e-mail with the token from the link (works without being signed in)."""
+    await email_verification.confirm_verification(db, token=body.token)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
 PROVIDER_TYPES = {"doctor", "clinic", "lab", "hospital"}
 AVATAR_TYPES = {"image/jpeg": b"\xff\xd8\xff", "image/png": b"\x89PNG\r\n\x1a\n", "image/webp": b"RIFF"}
 AVATAR_MAX_BYTES = 2 * 1024 * 1024
@@ -181,6 +205,7 @@ async def _account(db: AsyncSession, user: User) -> AccountResponse:
         id=user.id,
         account_number=user.account_number,
         email=user.identifier if "@" in user.identifier else None,
+        email_verified=user.email_verified_at is not None,
         full_name=user.full_name,
         phone=user.phone,
         country=user.country,

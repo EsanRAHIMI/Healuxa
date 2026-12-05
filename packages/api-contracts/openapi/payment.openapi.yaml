@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Healuxa Payment Service API
-  version: 3.5.0
+  version: 3.6.0
   description: >
     Payments Open Host Service — money ledger source of truth. Owns payment quotes, payments
     (authorisation, capture, void), refunds, disputes, a double-entry ledger, settlement imports,
@@ -344,6 +344,11 @@ paths:
     get:
       operationId: getSettlementReport
       summary: Revenue lines of one payee (provider/facility members, or finance staff)
+      description: >
+        Allowed for finance staff, payee members registered by finance, and, for a facility, its members
+        with finance access in the facility portal (facility_admin, billing, or granted finance access),
+        checked live with provider-service so a revoked grant stops working at once. Others get 404.
+        No customer identifiers are returned.
       tags: [finance]
       x-required-permission: payments:read
       parameters:

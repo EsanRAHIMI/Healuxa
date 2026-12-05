@@ -149,6 +149,8 @@ class AccountResponse(BaseModel):
     id: str
     account_number: str | None
     email: str | None
+    #: whether the sign-in e-mail has been proven (verification link or password reset)
+    email_verified: bool = False
     full_name: str | None
     phone: str | None
     country: str | None
@@ -167,6 +169,23 @@ class AccountResponse(BaseModel):
     avatar_key: str | None
     date_of_birth: str | None
     gender: str | None
+
+
+class EmailVerificationRequest(BaseModel):
+    model_config = {"extra": "forbid"}
+
+    locale: Literal["en", "ar", "fa"] | None = None
+
+
+class EmailVerificationResult(BaseModel):
+    #: ``sent``: a link was e-mailed; ``already_verified``; ``not_email``: the account signs in without an e-mail
+    status: Literal["sent", "already_verified", "not_email"]
+
+
+class EmailVerificationConfirm(BaseModel):
+    model_config = {"extra": "forbid"}
+
+    token: str = Field(min_length=20, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
 
 
 class AccountUpdate(BaseModel):
