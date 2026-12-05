@@ -319,6 +319,67 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/iam/email-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Outgoing mail server settings; the password is never returned (email_settings:manage) */
+        get: operations["getEmailSettings"];
+        /**
+         * Replace the mail server settings; omit password to keep the stored one (email_settings:manage)
+         * @description The password is write-only and stored encrypted. Every change is written to the admin audit log as action email_settings.updated with the changed field names only.
+         */
+        put: operations["updateEmailSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/iam/email-settings/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send one test email now with the saved settings (email_settings:manage)
+         * @description notification-service sends the message and reports a safe outcome code. Audit-logged as email_settings.test (outcome only, not the recipient).
+         */
+        post: operations["sendEmailSettingsTest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/internal/email-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Full mail server settings including the password (service tokens only)
+         * @description Read by notification-service at send time and cached briefly in memory there. Refused at the public gateway (/v1/internal/*). 404 until a super admin has saved settings.
+         */
+        get: operations["getInternalEmailSettings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/introspect": {
         parameters: {
             query?: never;
@@ -608,6 +669,60 @@ export interface components {
             /** Format: date-time */
             locked_until: string | null;
             admin_history: components["schemas"]["AdminAuditEntry"][];
+        };
+        EmailSettings: {
+            /** @description false until a super admin first saves settings */
+            configured: boolean;
+            /** @description when true, every outgoing email uses these settings */
+            enabled: boolean;
+            host: string;
+            port: number;
+            security: components["schemas"]["MailSecurity"];
+            username: string;
+            /** @description whether a password is stored (it is never returned) */
+            password_set: boolean;
+            from_address: string;
+            from_name: string;
+            reply_to: string | null;
+            /** Format: date-time */
+            updated_at: string | null;
+            updated_by: string | null;
+        };
+        EmailSettingsUpdate: {
+            enabled: boolean;
+            host?: string;
+            port: number;
+            security: components["schemas"]["MailSecurity"];
+            username?: string;
+            /** @description omit to keep the stored password */
+            password?: string | null;
+            /** @default false */
+            clear_password: boolean;
+            from_address?: string;
+            from_name?: string;
+            reply_to?: string | null;
+        };
+        /**
+         * @description starttls upgrades a plain connection (usually port 587); ssl is implicit TLS (usually port 465)
+         * @enum {string}
+         */
+        MailSecurity: "starttls" | "ssl";
+        EmailTestResult: {
+            sent: boolean;
+            /** @enum {string|null} */
+            error_code: "not_configured" | "real_delivery_not_allowed" | "settings_unavailable" | "service_unavailable" | "auth_failed" | "tls_failed" | "connection_failed" | "sender_refused" | "recipient_refused" | "smtp_error" | null;
+            smtp_code: number | null;
+        };
+        InternalEmailSettings: {
+            enabled: boolean;
+            host: string;
+            port: number;
+            security: components["schemas"]["MailSecurity"];
+            username: string;
+            password: string;
+            from_address: string;
+            from_name: string;
+            reply_to: string | null;
         };
         AdminAuditEntry: {
             id: string;
@@ -1415,6 +1530,110 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Contact"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getEmailSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailSettings"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    updateEmailSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailSettingsUpdate"];
+            };
+        };
+        responses: {
+            /** @description Saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailSettings"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    sendEmailSettingsTest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: email */
+                    to: string;
+                    /**
+                     * @default en
+                     * @enum {string}
+                     */
+                    locale?: "en" | "ar" | "fa";
+                };
+            };
+        };
+        responses: {
+            /** @description Outcome of the attempt */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailTestResult"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    getInternalEmailSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InternalEmailSettings"];
                 };
             };
             401: components["responses"]["Unauthorized"];

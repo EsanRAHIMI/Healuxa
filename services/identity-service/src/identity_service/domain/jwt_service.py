@@ -20,6 +20,19 @@ def _fernet_key() -> bytes:
     return base64.urlsafe_b64encode(digest)
 
 
+def seal_secret(value: str) -> str:
+    """Encrypt a stored secret (JWKS private keys, the mail server password) with the service key."""
+    from cryptography.fernet import Fernet
+
+    return Fernet(_fernet_key()).encrypt(value.encode()).decode()
+
+
+def open_secret(sealed: str) -> str:
+    from cryptography.fernet import Fernet
+
+    return Fernet(_fernet_key()).decrypt(sealed.encode()).decode()
+
+
 def encrypt_pem(pem: str) -> str:
     from cryptography.fernet import Fernet
 

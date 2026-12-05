@@ -175,6 +175,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/internal/email/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send one test email now with the super admin's mail server settings (internal)
+         * @description Called by identity-service for the admin console's "send test email" action. Reads the managed mail server settings fresh from identity-service and reports a safe outcome code (never the server's text or any credential). Sends only in production or staging, or where ALLOW_REAL_DELIVERY is true. The production gateway refuses /v1/internal paths.
+         */
+        post: operations["sendTestEmail"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -293,6 +313,17 @@ export interface components {
             entity_id: components["schemas"]["Id"];
             user_id: components["schemas"]["Id"];
             role?: string | null;
+        };
+        TestEmailRequest: {
+            /** Format: email */
+            to: string;
+            locale?: components["schemas"]["Locale"];
+        };
+        TestEmailResult: {
+            sent: boolean;
+            /** @enum {string|null} */
+            error_code?: "not_configured" | "real_delivery_not_allowed" | "settings_unavailable" | "auth_failed" | "tls_failed" | "connection_failed" | "sender_refused" | "recipient_refused" | "smtp_error" | null;
+            smtp_code?: number | null;
         };
         /** @description ULID/UUID identifier. */
         Id: string;
@@ -645,6 +676,31 @@ export interface operations {
                 content?: never;
             };
             404: components["responses"]["NotFound"];
+        };
+    };
+    sendTestEmail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TestEmailRequest"];
+            };
+        };
+        responses: {
+            /** @description Outcome of the attempt (sent, or why not) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestEmailResult"];
+                };
+            };
+            422: components["responses"]["Unprocessable"];
         };
     };
 }

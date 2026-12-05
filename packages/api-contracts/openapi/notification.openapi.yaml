@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Healuxa Notification Service API
-  version: 3.5.0
+  version: 3.6.0
   description: >
     Notification Open Host Service (Generic). Multi-channel fan-out (in-app inbox, email, SMS,
     WhatsApp, push) behind a provider-agnostic driver interface; development and test drivers only
@@ -219,6 +219,31 @@ paths:
       responses:
         "204": { description: Removed }
         "404": { $ref: "./_shared/components.yaml#/components/responses/NotFound" }
+  /internal/email/test:
+    post:
+      operationId: sendTestEmail
+      summary: Send one test email now with the super admin's mail server settings (internal)
+      description: >
+        Called by identity-service for the admin console's "send test email" action. Reads the
+        managed mail server settings fresh from identity-service and reports a safe outcome code
+        (never the server's text or any credential). Sends only in production or staging, or where
+        ALLOW_REAL_DELIVERY is true. The production gateway refuses /v1/internal paths.
+      tags: [internal]
+      security:
+        - serviceAuth: [service]
+      x-required-permission: service
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TestEmailRequest" }
+      responses:
+        "200":
+          description: Outcome of the attempt (sent, or why not)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TestEmailResult" }
+        "422": { $ref: "./_shared/components.yaml#/components/responses/Unprocessable" }
 components:
   securitySchemes:
     bearerAuth:
@@ -368,3 +393,19 @@ components:
         entity_id: { $ref: "./_shared/components.yaml#/components/schemas/Id" }
         user_id: { $ref: "./_shared/components.yaml#/components/schemas/Id" }
         role: { type: [string, "null"], maxLength: 32 }
+    TestEmailRequest:
+      type: object
+      additionalProperties: false
+      required: [to]
+      properties:
+        to: { type: string, format: email, maxLength: 320 }
+        locale: { $ref: "#/components/schemas/Locale" }
+    TestEmailResult:
+      type: object
+      required: [sent]
+      properties:
+        sent: { type: boolean }
+        error_code:
+          type: [string, "null"]
+          enum: [not_configured, real_delivery_not_allowed, settings_unavailable, auth_failed, tls_failed, connection_failed, sender_refused, recipient_refused, smtp_error, null]
+        smtp_code: { type: [integer, "null"] }
