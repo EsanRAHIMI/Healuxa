@@ -7,9 +7,36 @@ database or local credential. GitHub is the only persistent state: push work bef
 ## 1. Bootstrap
 
 ```bash
-scripts/cloud/setup.sh        # idempotent; ~1 min on a warm sandbox
+scripts/cloud/setup.sh        # idempotent; ~45 s on a new VM, a few seconds when everything is present
 source .cloud/env.sh          # PG_BIN, PSQL, REDIS_URL, NATS_URL, MONGODB_URI, VENV
+scripts/cloud/ready.sh        # readiness gate; exits non-zero if any service is not usable
 ```
+
+### Session lifecycle (automatic)
+
+Nobody needs to run the commands above by hand in a Claude Code cloud session:
+
+| When | What runs | Effect |
+|---|---|---|
+| New VM | the cloud environment's setup script, which `exec`s `scripts/cloud/setup.sh` | installs and starts everything |
+| Every session start, resume, `/clear` or compaction | `SessionStart` hook in `.claude/settings.json` → `scripts/cloud/session-start.sh` → `setup.sh` | restarts any service a restored VM lost, then `ready.sh`; exports `.cloud/env.sh` into later shell commands; prints a one-line status into the session |
+| `scripts/cloud/test-service.sh <job>` | `ready.sh`, and `setup.sh infra` if it fails | tests never run against stopped infrastructure |
+
+Rules that keep this fast and safe:
+
+- Dependencies are reinstalled only when their inputs change: `npm ci` when `package-lock.json` or the
+  Node version changes, the Python install when any `pyproject.toml` or the venv's Python changes
+  (stamps in `.cloud/*.stamp`). `FORCE_INSTALL=1 scripts/cloud/setup.sh` reinstalls anyway.
+- Bootstraps are serialised with `flock` on `.cloud/setup.lock`, so the setup script and the hook
+  cannot race on a new VM.
+- `ready.sh` checks each service at the protocol level, every probe under a timeout: PostgreSQL login as
+  `healuxa` plus every database from `init-databases.sql`; Redis `PING`; NATS JetStream account info;
+  MongoDB `rs0` writable primary. `SKIP_MONGODB=1` (or `INSTALL_MONGODB=0` without `mongod`) skips MongoDB.
+- The hook does nothing outside cloud sessions (`CLAUDE_CODE_REMOTE` unset), never blocks a session and
+  writes its full log to `.cloud/session-start.log`. Set `HEALUXA_FORCE_SESSION_START=1` to run it by hand.
+- A session whose working directory is not this checkout (for example a multi-repository session rooted
+  one level up) does not load the project hook; the environment setup script and `test-service.sh` still
+  cover it, and `scripts/cloud/setup.sh infra` restarts the infrastructure by hand.
 
 What it does (all values are local development defaults, not secrets):
 
@@ -60,8 +87,10 @@ These depend on the environment's network policy, not on the code:
 
 - `healuxa.ae` / `api.healuxa.ae` may be unreachable from the sandbox. Production verification then has
   to use GitHub Actions or the owner's own check; never assume production state without a dated probe.
-- `repo.mongodb.org` may be blocked, so MongoDB is unavailable: profile-service, assessment-service and the
-  py-common integration tests then run only in CI.
+- MongoDB is installed from `repo.mongodb.org` with the key from `pgp.mongodb.com`. The `HEALUXA Cloud`
+  environment allows both (verified 2026-12-05). In an environment that blocks them, `ready.sh` reports
+  `mongodb FAIL ... mongod is not installed`; allowing those two hosts in the environment's network policy is
+  an owner action. Until then profile-service, assessment-service and the py-common integration tests run only in CI.
 - `expo.dev` may be blocked: EAS commands (builds, submit status) run only in GitHub Actions
   (`healuxa-ios-testflight.yml`, which uses the `EXPO_TOKEN` environment secret).
 - No physical device or simulator: mobile changes are verified by type checks, unit tests and the

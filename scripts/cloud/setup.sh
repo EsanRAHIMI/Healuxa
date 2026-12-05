@@ -7,6 +7,11 @@
 #   scripts/cloud/setup.sh infra      # only PostgreSQL / Redis / NATS / MongoDB
 #   source .cloud/env.sh              # export the URLs and tool paths printed at the end
 #
+# Dependencies are reinstalled only when package-lock.json / pyproject.toml files (or the Node / Python
+# version) change since the last successful install; FORCE_INSTALL=1 reinstalls anyway. Both modes end
+# with scripts/cloud/ready.sh and exit non-zero if a service is not ready. The SessionStart hook in
+# .claude/settings.json runs this through scripts/cloud/session-start.sh in every new or resumed session.
+#
 # See docs/CLOUD_DEVELOPMENT.md for what each step needs and the known limitations.
 set -euo pipefail
 
@@ -14,6 +19,11 @@ root="$(cd "$(dirname "$0")/../.." && pwd)"
 state="$root/.cloud"
 mode="${1:-all}"
 mkdir -p "$state"
+# One bootstrap at a time (environment setup script and SessionStart hook can overlap on a fresh VM).
+if command -v flock >/dev/null 2>&1 && [ -z "${HEALUXA_SETUP_LOCKED:-}" ]; then
+  export HEALUXA_SETUP_LOCKED=1
+  exec flock "$state/setup.lock" bash "$0" "$@"
+fi
 log() { printf '[cloud-setup] %s\n' "$*" >&2; }
 listening() { nc -z 127.0.0.1 "$1" >/dev/null 2>&1; }
 as_root() { if [ "$(id -u)" = 0 ]; then "$@"; else sudo "$@"; fi; }
@@ -112,17 +122,34 @@ export VENV="$root/.venv-stack"
 export PATH="$root/.venv-stack/bin:\$PATH"
 EOF
 
+ready() {
+  local skip=0
+  [ "${INSTALL_MONGODB:-1}" = 1 ] || command -v mongod >/dev/null 2>&1 || skip=1
+  SKIP_MONGODB="${SKIP_MONGODB:-$skip}" "$root/scripts/cloud/ready.sh"
+}
+
+# Skip a dependency install when its inputs are unchanged since the last successful one.
+stamp_of() { cat "$@" 2>/dev/null | sha256sum | cut -d' ' -f1; }
+up_to_date() { [ "${FORCE_INSTALL:-0}" != 1 ] && [ -f "$state/$1.stamp" ] && [ "$(cat "$state/$1.stamp")" = "$2" ]; }
+
 if [ "$mode" = infra ]; then
   start_mongodb
-  log "infra only; done"
-  exit 0
+  log "infra only"
+  ready
+  exit $?
 fi
 
 # ---------------------------------------------------------------- Node workspaces
 node_major="$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0)"
 [ "$node_major" -ge 22 ] || { log "Node >= 22 is required (found $(node -v 2>/dev/null || echo none))"; exit 1; }
-(cd "$root" && npm ci --no-audit --no-fund >/dev/null)
-log "npm workspaces installed (node $(node -v))"
+npm_stamp="$( (node -v; stamp_of "$root/package-lock.json") | sha256sum | cut -d' ' -f1)"
+if [ -d "$root/node_modules" ] && up_to_date npm "$npm_stamp"; then
+  log "npm workspaces unchanged; skipping npm ci"
+else
+  (cd "$root" && npm ci --no-audit --no-fund >/dev/null)
+  echo "$npm_stamp" > "$state/npm.stamp"
+  log "npm workspaces installed (node $(node -v))"
+fi
 
 # ---------------------------------------------------------------- Python (one venv for every service)
 venv="$root/.venv-stack"
@@ -135,8 +162,15 @@ else
 fi
 args=(-e "$root/packages/py-common[dev]")
 for svc in "$root"/services/*/; do args+=(-e "${svc%/}[dev]"); done
-pip_install "${args[@]}"
+py_stamp="$( ("$venv/bin/python" --version; stamp_of "$root/packages/py-common/pyproject.toml" "$root"/services/*/pyproject.toml) | sha256sum | cut -d' ' -f1)"
+if up_to_date python "$py_stamp"; then
+  log "python dependencies unchanged; skipping install"
+else
+  pip_install "${args[@]}"
+  echo "$py_stamp" > "$state/python.stamp"
+fi
 log "python venv ready: $venv ($("$venv/bin/python" --version))"
 
 start_mongodb
+ready || exit 1
 log "done. Run: source .cloud/env.sh"

@@ -5,10 +5,14 @@
 #   scripts/cloud/test-service.sh provider-service      # any job id in ci.yml that runs pytest or migrations
 #   scripts/cloud/test-service.sh --list
 #
-# Needs scripts/cloud/setup.sh first (databases, Redis, NATS and .venv-stack).
+# Needs scripts/cloud/setup.sh first (.venv-stack); the infrastructure is (re)started here if it stopped.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 job="${1:?usage: test-service.sh <ci job id> | --list}"
+if [ "$job" != --list ] && ! "$root/scripts/cloud/ready.sh" 2>/dev/null; then
+  echo "[test-service] infrastructure not ready; running scripts/cloud/setup.sh infra" >&2
+  "$root/scripts/cloud/setup.sh" infra || echo "[test-service] WARNING: some services are not ready (see above)" >&2
+fi
 [ -f "$root/.cloud/env.sh" ] && source "$root/.cloud/env.sh"
 export PATH="$root/.venv-stack/bin:$PATH"
 
