@@ -193,12 +193,24 @@ export function OwnerCard({ row, locale, base }: { row: AdminProviderRow; locale
         <p className="pt-2 text-sm">
           <Link href={`${base}/users/${o.user_id}`}>{t("owner.manageAccount")}</Link>
         </p>
+        <details className="pt-3" open={Boolean(row.claim)}>
+          <summary className="cursor-pointer text-sm">{t("access.handoverTitle")}</summary>
+          <div className="mt-2">
+            <OwnerInvite row={row} locale={locale} help={t("access.handoverAdminHelp")} />
+          </div>
+        </details>
       </div>
     );
   }
+  return <OwnerInvite row={row} locale={locale} help={t("owner.unclaimedHelp")} />;
+}
+
+/** Invitation for the doctor to own the profile: a claim when unowned, a handover when someone owns it. */
+function OwnerInvite({ row, locale, help }: { row: AdminProviderRow; locale: Locale; help: string }) {
+  const t = getT(locale);
   return (
     <div className="space-y-3" data-testid="owner-invite">
-      <p className="text-sm text-text-muted">{t("owner.unclaimedHelp")}</p>
+      <p className="text-sm text-text-muted">{help}</p>
       {row.claim ? (
         <div className="rounded-md border border-border p-3 text-sm">
           <p>{t("owner.invitedShort", { email: row.claim.email })}</p>

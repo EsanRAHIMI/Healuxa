@@ -612,6 +612,9 @@ export const en = {
   'claim.done': 'The profile is now linked to your account.',
   'claim.conflict': "This profile can't be taken over: the invitation was used, or your account already has a professional profile.",
   'claim.wrongEmail': 'Sign in with the e-mail address this invitation was sent to.',
+  'claim.verifyEmail': 'Verify your e-mail address first: we send a link to the invited address. Open it, then accept here.',
+  'claim.sendVerification': 'Send verification e-mail',
+  'claim.verifySent': 'Verification e-mail sent. Open the link in it, then tap accept again.',
 } as const;
 
 export type MessageKey = keyof typeof en;

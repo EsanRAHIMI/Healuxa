@@ -62,6 +62,12 @@ class FakeCatalog:
     async def commission_terms(self, tenant_id: str, facility_id: str, provider_id: str) -> tuple[int | None, int | None]:
         return getattr(self, "shares", {}).get((facility_id, provider_id)), getattr(self, "fees", {}).get(facility_id)
 
+    #: (facility_id, user_id) pairs provider-service would report as having finance access
+    finance_members: set[tuple[str, str]]
+
+    async def facility_finance_access(self, tenant_id: str, facility_id: str, user_id: str) -> bool:
+        return (facility_id, user_id) in getattr(self, "finance_members", set())
+
 
 def envelope(event_type: str, payload: dict[str, Any], *, tenant_id: str = "healuxa-dubai") -> dict[str, Any]:
     return {"event_id": new_id(), "type": event_type, "version": 1, "tenant_id": tenant_id, "producer": "test", "payload": payload,

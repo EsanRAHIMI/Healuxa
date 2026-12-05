@@ -62,7 +62,7 @@ class ProviderRow(BaseModel):
     needs: ProviderNeed | None
     #: the member account that manages this profile (None: unclaimed, e.g. imported)
     owner: OwnerAccount | None = None
-    #: a pending invitation to claim an unclaimed profile
+    #: a pending invitation to claim (unowned) or take over (handover) the profile
     claim: PendingClaim | None = None
 
 
@@ -130,7 +130,7 @@ async def _provider_rows(db: AsyncSession, providers: list[Provider]) -> list[Pr
     ).all():
         names.setdefault(pid, []).append(fname)
     accounts = await owners(providers[0].tenant_id, [p.user_id for p in providers if p.user_id])
-    claims = await pending_claims(db, [p.id for p in providers if not p.user_id])
+    claims = await pending_claims(db, [p.id for p in providers])
     return [
         ProviderRow(
             id=p.id,

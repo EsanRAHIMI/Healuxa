@@ -117,3 +117,33 @@ to the future notification-service**, which consumes `appointment.reminder_due` 
 `cancelled` (not for released holds), `rescheduled`, `expired` (unanswered request), `completed`,
 `no_show`, `reminder_due`. Payloads hold ids, times, party and enumerated reasons only — no health data,
 no free text.
+
+## Invitations, ownership and facility access (provider.openapi v3.16, identity v3.10)
+
+One invitation mechanism serves both flows: a random token is e-mailed through notification-service, only
+its SHA-256 hash is stored, it is single use, expires after 14 days, can be revoked, and acceptance is
+checked on the server against the signed-in account (`access_audit.require_invited_account`): the account's
+sign-in e-mail must equal the invited address **and** be verified (`email_verified` from identity-service
+`/v1/internal/users/profiles`). Every step is appended to provider-service `access_audit_log` (ids and enums
+only) in the same transaction as the change.
+
+- **E-mail verification (identity-service).** `POST /v1/auth/email-verification` e-mails a single-use link
+  to `/{locale}/verify-email`; `POST /v1/auth/email-verification/confirm` records `users.email_verified_at`.
+  A completed password reset also records it (the link reached that inbox).
+- **Doctor profile handover.** `provider_invitations.kind` is `claim` (profile has no owner) or `transfer`
+  (the owner, or platform staff, invites the doctor; `previous_user_id` is the owner at that moment). The
+  owner keeps access until acceptance. Acceptance locks the invitation and provider rows and changes only
+  `providers.user_id` in one transaction, so the profile id and everything keyed by it (credentials,
+  affiliations, services, availability, commission history, appointments in appointment-service) stay.
+  Every ownership check (`owns_provider`, the scheduling and records-access actor endpoints) reads
+  `providers.user_id` live, so the previous owner loses access at commit. `catalog.provider_status_changed`
+  with reason `ownership_transferred` carries the new `owner_user_id`; notification-service drops the old
+  owner link. A transfer fails if ownership changed after the invitation was sent.
+- **Facility members.** Roles stay `facility_admin` (primary admin, full control), `scheduler` and `billing`;
+  `facility_staff.finance_access` grants the facility's transactions separately (admins and billing always
+  have it). Admins invite with a role and finance access, change both (`PATCH /v1/facilities/{id}/staff/{user_id}`)
+  or remove members; the facility row is locked for these changes and the last `facility_admin` can be
+  neither demoted nor removed. payment-service asks provider-service
+  `GET /v1/internal/finance-access?facility_id=&user_id=&tenant_id=` on each settlement-report request for a
+  facility, so a revoked grant stops working at once. Payee members registered by finance staff
+  (`payee_members`) are a separate, manual grant and are not changed by these flows.

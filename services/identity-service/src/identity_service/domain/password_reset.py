@@ -180,6 +180,9 @@ async def confirm_reset(db: AsyncSession, redis, *, token: str, password: str) -
         .values(invalidated_at=now)
     )
     user.credential.password_hash = hash_password(password)
+    from identity_service.domain.email_verification import mark_verified  # the link reached this inbox
+
+    mark_verified(user, now)
     user.failed_login_attempts = 0
     user.locked_until = None
     await clear_lockout(redis, user.identifier)

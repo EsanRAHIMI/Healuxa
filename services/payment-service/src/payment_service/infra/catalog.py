@@ -41,6 +41,11 @@ class Catalog(Protocol):
         and the business's own Healuxa commission rate set by the super admin (None = platform default)."""
         ...
 
+    async def facility_finance_access(self, tenant_id: str, facility_id: str, user_id: str) -> bool:
+        """Whether this user may see the facility's transactions right now (facility_admin, billing, or
+        a member the facility's admin granted finance access). Read live from provider-service."""
+        ...
+
 
 def offering_from_contract(body: dict) -> Offering:
     def minor(money: dict | None) -> int | None:
@@ -99,6 +104,23 @@ class HttpCatalog:
         body = response.json()
         share, fee = body.get("business_share_bps"), body.get("platform_fee_bps")
         return (int(share) if share is not None else None, int(fee) if fee is not None else None)
+
+    async def facility_finance_access(self, tenant_id: str, facility_id: str, user_id: str) -> bool:
+        try:
+            async with httpx.AsyncClient(timeout=self._timeout, transport=self._transport) as client:
+                token = await self._service_token(client)
+                response = await client.get(
+                    f"{self._base_url}/v1/internal/finance-access",
+                    params={"tenant_id": tenant_id, "facility_id": facility_id, "user_id": user_id},
+                    headers={"Authorization": f"Bearer {token}"},
+                )
+        except httpx.HTTPError:
+            raise CatalogUnavailable("provider-service unreachable") from None
+        if response.status_code == 404:
+            return False
+        if response.status_code != 200:
+            raise CatalogUnavailable(f"provider-service returned {response.status_code} for finance access")
+        return response.json().get("allowed") is True
 
     async def _service_token(self, client: httpx.AsyncClient) -> str:
         now = time.monotonic()

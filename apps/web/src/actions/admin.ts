@@ -208,7 +208,7 @@ export async function facilityDecisionAction(_prev: FormState, fd: FormData): Pr
 
 const EMAIL = /^[^@\s]{1,64}@[^@\s]{1,255}\.[^@\s]{2,}$/;
 
-/** Invite a doctor's e-mail to take over an unclaimed profile (e.g. an imported one). */
+/** Invite a doctor's e-mail to own a profile: claim an unowned one (e.g. imported) or hand over an owned one. */
 export async function inviteOwnerAction(_prev: FormState, fd: FormData): Promise<FormState> {
   return act(fd, async (locale) => {
     await actionSession();
@@ -227,7 +227,7 @@ export async function inviteOwnerAction(_prev: FormState, fd: FormData): Promise
     refresh();
     const link = `${env.siteUrl}/${locale}/provider/claim/${inv.token ?? ""}`;
     return { ok: true, message: t(inv.email_sent ? "owner.inviteEmailed" : "owner.inviteCreated", { email }), detail: link, at: Date.now() };
-  }, (locale) => ({ conflict: getT(locale)("owner.alreadyOwned") }));
+  }, (locale) => ({ conflict: getT(locale)("access.handoverOwnEmail") }));
 }
 
 export async function revokeOwnerInviteAction(_prev: FormState, fd: FormData): Promise<FormState> {

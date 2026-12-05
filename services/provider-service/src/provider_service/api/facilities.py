@@ -8,6 +8,7 @@ from pydantic import Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from provider_service.api.deps import get_db, optional_principal, require_permission
+from provider_service.api.internal import Service
 from provider_service.config import settings
 from provider_service.domain import schemas
 from provider_service.domain.affiliations import affiliation_service
@@ -117,6 +118,20 @@ async def add_facility_staff(
     return await facility_service.add_staff(db, principal, facility_id, body)
 
 
+@router.patch("/v1/facilities/{facility_id}/staff/{user_id}")
+async def update_facility_staff(
+    db: Db, principal: Onboarder, facility_id: str, user_id: str, body: schemas.StaffMemberPatch
+) -> schemas.StaffMember:
+    """Change a member's role or finance access (facility_admin; the last admin cannot be demoted)."""
+    return await facility_service.update_staff(db, principal, facility_id, user_id, body)
+
+
+@router.get("/v1/facilities/{facility_id}/access-log")
+async def facility_access_log(db: Db, principal: Onboarder, facility_id: str) -> dict:
+    """Who invited, accepted, revoked, changed or removed access to this facility (newest first)."""
+    return {"data": await facility_service.access_history(db, principal, facility_id)}
+
+
 @router.delete("/v1/facilities/{facility_id}/staff/{user_id}", status_code=204)
 async def remove_facility_staff(db: Db, principal: Onboarder, facility_id: str, user_id: str) -> Response:
     await facility_service.remove_staff(db, principal, facility_id, user_id)
@@ -158,3 +173,20 @@ async def preview_facility_invitation(db: Db, principal: Onboarder, body: Invita
 async def accept_facility_invitation(db: Db, principal: Onboarder, body: InvitationToken) -> schemas.StaffMember:
     """Join the facility with the invited role as the signed-in account."""
     return await facility_service.accept_invitation(db, principal, body.token)
+
+
+# ---------------------------------------------------------------- finance access (v3.16, internal)
+
+
+@router.get("/v1/internal/finance-access")
+async def facility_finance_access(
+    db: Db,
+    _: Service,
+    facility_id: Annotated[str, Query(min_length=10, max_length=36)],
+    user_id: Annotated[str, Query(min_length=10, max_length=36)],
+    tenant_id: Annotated[str, Query(min_length=2, max_length=64)],
+) -> dict:
+    """For payment-service: whether this user may see the facility's transactions right now (facility_admin,
+    billing, or a member granted finance access). Read live, so a revoked grant stops working at once.
+    Ids travel as query parameters so callers never build URL paths from user input."""
+    return {"allowed": await facility_service.finance_allowed(db, tenant_id, facility_id, user_id)}

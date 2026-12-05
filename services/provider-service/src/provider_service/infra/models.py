@@ -195,17 +195,21 @@ class FacilityStaff(Base):
     )
     user_id: Mapped[str] = mapped_column(String(36), primary_key=True, index=True)
     role: Mapped[str] = mapped_column(String(32), nullable=False)
+    # Access to the facility's transactions beyond the role (facility_admin and billing always have it).
+    finance_access: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class ProviderInvitation(Base):
-    """An e-mail invited by platform staff to take over (claim) an unclaimed doctor profile, e.g. one
-    loaded by a catalogue import. Accepted once, through a link carrying the token; at most one is
-    pending per profile."""
+    """An e-mail invited to own a doctor profile: ``claim`` for an unowned profile (e.g. from a catalogue
+    import), ``transfer`` to hand an owned profile to the doctor (``previous_user_id`` keeps access until
+    acceptance). Accepted once, through a link carrying the token; at most one is pending per profile."""
 
     __tablename__ = "provider_invitations"
     __table_args__ = (
         CheckConstraint("status IN ('pending', 'accepted', 'revoked')", name="ck_provider_invitations_status"),
+        CheckConstraint("kind IN ('claim', 'transfer')", name="ck_provider_invitations_kind"),
         Index("uq_provider_invitations_pending", "provider_id", unique=True, postgresql_where=text("status = 'pending'")),
     )
 
@@ -215,11 +219,15 @@ class ProviderInvitation(Base):
     email: Mapped[str] = mapped_column(String(320), nullable=False)
     token_hash: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
     status: Mapped[str] = mapped_column(String(16), nullable=False, server_default="pending")
+    kind: Mapped[str] = mapped_column(String(16), nullable=False, server_default="claim")
+    previous_user_id: Mapped[str | None] = mapped_column(String(36))
     invited_by: Mapped[str] = mapped_column(String(36), nullable=False)
     accepted_by: Mapped[str | None] = mapped_column(String(36))
+    revoked_by: Mapped[str | None] = mapped_column(String(36))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class FacilityInvitation(Base):
@@ -242,13 +250,38 @@ class FacilityInvitation(Base):
     facility_id: Mapped[str] = mapped_column(String(26), ForeignKey("facilities.id", ondelete="CASCADE"), nullable=False, index=True)
     email: Mapped[str] = mapped_column(String(320), nullable=False)
     role: Mapped[str] = mapped_column(String(32), nullable=False)
+    finance_access: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
     token_hash: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
     status: Mapped[str] = mapped_column(String(16), nullable=False, server_default="pending")
     invited_by: Mapped[str] = mapped_column(String(36), nullable=False)
     accepted_by: Mapped[str | None] = mapped_column(String(36))
+    revoked_by: Mapped[str | None] = mapped_column(String(36))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class AccessAuditEntry(Base):
+    """Append-only: who invited, accepted, revoked, changed or removed access to a doctor profile or a
+    facility, and when. Ids and enum values only (no names, e-mails or free text)."""
+
+    __tablename__ = "access_audit_log"
+    __table_args__ = (
+        CheckConstraint("entity_type IN ('provider', 'facility')", name="ck_access_audit_entity_type"),
+        Index("ix_access_audit_entity", "entity_type", "entity_id", "created_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(26), primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    entity_type: Mapped[str] = mapped_column(String(16), nullable=False)
+    entity_id: Mapped[str] = mapped_column(String(26), nullable=False)
+    action: Mapped[str] = mapped_column(String(40), nullable=False)
+    actor_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    subject_user_id: Mapped[str | None] = mapped_column(String(36))
+    invitation_id: Mapped[str | None] = mapped_column(String(26))
+    detail: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, server_default=text("'{}'::jsonb"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class CommissionProposal(Base):

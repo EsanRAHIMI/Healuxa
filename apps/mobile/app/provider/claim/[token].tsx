@@ -1,7 +1,8 @@
 /**
  * Claim link (/provider/claim/<token>, e-mailed by Healuxa staff): an invited doctor takes over an
- * existing profile. provider: previewProviderClaim, then acceptProviderClaim as the signed-in
- * account, which must use the invited e-mail. The profile is then managed in the provider portal.
+ * existing profile, or takes over one someone else created for them. provider: previewProviderClaim, then
+ * acceptProviderClaim as the signed-in account, which must use the invited e-mail and have verified it
+ * (identity: authEmailVerification sends the link). The profile is then managed in the provider portal.
  */
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
@@ -19,7 +20,7 @@ import { SignedOutPrompt } from '@/ui/SignedOutPrompt';
 const TOKEN = /^[A-Za-z0-9_-]{20,128}$/;
 
 export default function ClaimProfile() {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const theme = useTheme();
   const auth = useAuth();
   const api = useApi();
@@ -29,6 +30,8 @@ export default function ClaimProfile() {
   const signedIn = auth.status === 'signedIn';
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<MessageKey | null>(null);
+  const [unverified, setUnverified] = useState(false);
+  const [verifySent, setVerifySent] = useState(false);
 
   const data = useRemote(
     async () => {
@@ -62,7 +65,32 @@ export default function ClaimProfile() {
       router.dismissTo('/account');
     } catch (e) {
       const err = e instanceof ApiError ? e : new ApiError({ status: 0, code: 'unknown' });
-      setError(err.code === 'conflict' ? 'claim.conflict' : err.code === 'forbidden' ? 'claim.wrongEmail' : err.code === 'not_found' ? 'claim.invalid' : errorKey(err));
+      const needsVerification = err.code === 'forbidden' && err.fieldErrors.some((f) => f.code === 'email_unverified');
+      setUnverified(needsVerification);
+      setError(
+        needsVerification
+          ? 'claim.verifyEmail'
+          : err.code === 'conflict'
+            ? 'claim.conflict'
+            : err.code === 'forbidden'
+              ? 'claim.wrongEmail'
+              : err.code === 'not_found'
+                ? 'claim.invalid'
+                : errorKey(err),
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const sendVerification = async () => {
+    setBusy(true);
+    try {
+      const lang = language === 'ar' || language === 'fa' ? language : 'en';
+      await auth.withAuth((access) => api.identity.requestEmailVerification(access, lang));
+      setVerifySent(true);
+    } catch (e) {
+      setError(errorKey(e instanceof ApiError ? e : new ApiError({ status: 0, code: 'unknown' })));
     } finally {
       setBusy(false);
     }
@@ -92,6 +120,11 @@ export default function ClaimProfile() {
             <AppText accessibilityRole="alert" style={{ color: theme.color.danger }} testID="claim-error">
               {t(error)}
             </AppText>
+          ) : null}
+          {verifySent ? (
+            <AppText testID="claim-verify-sent">{t('claim.verifySent')}</AppText>
+          ) : unverified ? (
+            <Button label={t('claim.sendVerification')} icon="mail-outline" onPress={sendVerification} busy={busy} testID="claim-send-verification" />
           ) : null}
           <Button label={t('claim.accept')} icon="checkmark-circle-outline" onPress={accept} busy={busy} testID="claim-accept" />
         </>

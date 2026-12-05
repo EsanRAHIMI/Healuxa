@@ -1,10 +1,14 @@
+import { unwrap } from "@healuxa/api-client";
 import { redirect } from "next/navigation";
 
 import { updateProviderAction } from "@/actions/provider";
+import { AccessHistory } from "@/components/access/AccessHistory";
+import { HandoverPanel } from "@/components/access/HandoverPanel";
 import { SubmitButton } from "@/components/forms/fields";
 import { Form } from "@/components/forms/Form";
 import { ProviderProfileFields } from "@/components/portal/ProviderProfileFields";
-import { Alert, Card, PageHeader } from "@/components/ui/primitives";
+import { Alert, Card, PageHeader, Section } from "@/components/ui/primitives";
+import { userApi } from "@/lib/api";
 import { getT, resolveLocale } from "@/lib/i18n";
 import { getMyProvider } from "@/lib/portal";
 
@@ -14,6 +18,12 @@ export default async function ProviderProfileEdit({ params }: { params: Promise<
   const mine = await getMyProvider();
   if (!mine) redirect(`/${locale}/provider`);
   const { provider, etag } = mine;
+  const api = await userApi();
+  const path = { params: { path: { id: provider.id } } };
+  const [handover, history] = await Promise.all([
+    unwrap(api.provider.GET("/providers/{id}/ownership-invitation", path)).then((r) => r.invitation ?? null).catch(() => null),
+    unwrap(api.provider.GET("/providers/{id}/access-log", path)).then((r) => r.data).catch(() => []),
+  ]);
   return (
     <>
       <PageHeader title={t("pp.profile")} lead={t("pp.profileLead")} />
@@ -27,6 +37,16 @@ export default async function ProviderProfileEdit({ params }: { params: Promise<
           </div>
         </Form>
       </Card>
+      <Section title={t("access.handoverTitle")} description={t("access.handoverLead")} id="handover">
+        <Card className="max-w-3xl">
+          <HandoverPanel providerId={provider.id} pending={handover} locale={locale} />
+        </Card>
+      </Section>
+      <Section title={t("access.historyTitle")} description={t("access.historyLead")} id="access-history">
+        <Card className="max-w-3xl">
+          <AccessHistory entries={history} locale={locale} />
+        </Card>
+      </Section>
     </>
   );
 }

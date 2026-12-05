@@ -82,3 +82,21 @@ async def test_settlement_report_for_payee_members_only(client: AsyncClient, gat
     assert finance["net_minor"] == report["net_minor"]
     assert (await client.post("/v1/payments/payees/members", json={"payee_type": "provider", "payee_id": provider_id, "user_id": stranger},
                               headers=customer(provider_user))).status_code == 403
+
+
+async def test_facility_transactions_for_members_with_finance_access(client: AsyncClient, gateway, catalog) -> None:
+    paid = await paid_appointment(client, gateway, catalog, new_id())
+    facility_id = paid["offering"].facility_id
+    granted, other = new_id(), new_id()
+    params = {"payee_type": "facility", "payee_id": facility_id}
+    assert (await client.get("/v1/payments/settlements/report", params=params, headers=customer(granted))).status_code == 404
+    catalog.finance_members = {(facility_id, granted)}
+    report = await ok(await client.get("/v1/payments/settlements/report", params=params, headers=customer(granted)))
+    assert report["gross_minor"] == 18_000 and report["lines"] and "user_id" not in str(report)
+    assert (await client.get("/v1/payments/settlements/report", params=params, headers=customer(other))).status_code == 404
+    # Finance access to a facility never opens a provider's report
+    provider = {"payee_type": "provider", "payee_id": paid["offering"].provider_id}
+    assert (await client.get("/v1/payments/settlements/report", params=provider, headers=customer(granted))).status_code == 404
+    # Revoked in the facility portal: gone at once
+    catalog.finance_members = set()
+    assert (await client.get("/v1/payments/settlements/report", params=params, headers=customer(granted))).status_code == 404

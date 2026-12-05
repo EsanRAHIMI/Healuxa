@@ -62,6 +62,8 @@ class MemberProfile(BaseModel):
     full_name: str | None
     username: str | None
     email: str | None
+    #: whether ``email`` has been proven (verification link or password reset)
+    email_verified: bool = False
 
 
 @router.post("/users/profiles", operation_id="getUserProfiles")
@@ -79,7 +81,11 @@ async def get_user_profiles(
     return {
         "data": [
             MemberProfile(
-                user_id=u.id, full_name=u.full_name, username=u.username, email=u.identifier if is_email(u.identifier) else None
+                user_id=u.id,
+                full_name=u.full_name,
+                username=u.username,
+                email=u.identifier if is_email(u.identifier) else None,
+                email_verified=u.email_verified_at is not None and is_email(u.identifier),
             ).model_dump()
             for u in rows
         ]

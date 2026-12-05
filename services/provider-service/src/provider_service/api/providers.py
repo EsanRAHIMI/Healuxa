@@ -147,6 +147,33 @@ async def review_credential(
     return await provider_service.review_credential(db, principal, provider_id, credential_id, body)
 
 
+@router.get("/{provider_id}/ownership-invitation")
+async def get_ownership_invitation(db: Db, principal: Onboarder, provider_id: str) -> dict:
+    """The pending invitation for the doctor to own this profile, if any (owner or platform staff)."""
+    return {"invitation": await provider_accounts.current(db, principal, provider_id)}
+
+
+@router.post("/{provider_id}/ownership-invitation", status_code=201)
+async def invite_profile_owner(
+    db: Db, principal: Onboarder, provider_id: str, body: provider_accounts.ClaimInvitationInput
+) -> provider_accounts.ClaimInvitation:
+    """Invite the doctor's e-mail to own this profile (owner or platform staff). The current owner keeps
+    access until the doctor accepts; a new invitation replaces a pending one."""
+    return await provider_accounts.invite(db, principal, provider_id, body)
+
+
+@router.delete("/{provider_id}/ownership-invitation", status_code=204)
+async def revoke_profile_owner_invitation(db: Db, principal: Onboarder, provider_id: str) -> Response:
+    await provider_accounts.revoke(db, principal, provider_id)
+    return Response(status_code=204)
+
+
+@router.get("/{provider_id}/access-log")
+async def provider_access_log(db: Db, principal: Onboarder, provider_id: str) -> dict:
+    """Ownership invitations and transfers of this profile (owner or platform staff), newest first."""
+    return {"data": await provider_accounts.access_history(db, principal, provider_id)}
+
+
 @router.get("/{provider_id}/affiliations")
 async def list_provider_affiliations(db: Db, principal: Onboarder, provider_id: str) -> dict:
     return {"data": await affiliation_service.for_provider(db, principal, provider_id)}

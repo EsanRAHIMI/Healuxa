@@ -260,7 +260,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Revenue lines of one payee (provider/facility members, or finance staff) */
+        /**
+         * Revenue lines of one payee (provider/facility members, or finance staff)
+         * @description Allowed for finance staff, payee members registered by finance, and, for a facility, its members with finance access in the facility portal (facility_admin, billing, or granted finance access), checked live with provider-service so a revoked grant stops working at once. Others get 404. No customer identifiers are returned.
+         */
         get: operations["getSettlementReport"];
         put?: never;
         post?: never;
