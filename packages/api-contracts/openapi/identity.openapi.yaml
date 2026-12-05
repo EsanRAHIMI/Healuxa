@@ -351,6 +351,87 @@ paths:
         "401": { $ref: "./_shared/components.yaml#/components/responses/Unauthorized" }
         "403": { $ref: "./_shared/components.yaml#/components/responses/Forbidden" }
         "404": { $ref: "./_shared/components.yaml#/components/responses/NotFound" }
+  /iam/email-settings:
+    get:
+      operationId: getEmailSettings
+      summary: Outgoing mail server settings; the password is never returned (email_settings:manage)
+      tags: [iam]
+      x-required-permission: email_settings:manage
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EmailSettings" }
+        "403": { $ref: "./_shared/components.yaml#/components/responses/Forbidden" }
+    put:
+      operationId: updateEmailSettings
+      summary: Replace the mail server settings; omit password to keep the stored one (email_settings:manage)
+      description: >
+        The password is write-only and stored encrypted. Every change is written to the admin audit
+        log as action email_settings.updated with the changed field names only.
+      tags: [iam]
+      x-required-permission: email_settings:manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EmailSettingsUpdate" }
+      responses:
+        "200":
+          description: Saved
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EmailSettings" }
+        "403": { $ref: "./_shared/components.yaml#/components/responses/Forbidden" }
+        "422": { $ref: "./_shared/components.yaml#/components/responses/Unprocessable" }
+  /iam/email-settings/test:
+    post:
+      operationId: sendEmailSettingsTest
+      summary: Send one test email now with the saved settings (email_settings:manage)
+      description: >
+        notification-service sends the message and reports a safe outcome code. Audit-logged as
+        email_settings.test (outcome only, not the recipient).
+      tags: [iam]
+      x-required-permission: email_settings:manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [to]
+              properties:
+                to: { type: string, format: email, maxLength: 320 }
+                locale: { type: string, enum: [en, ar, fa], default: en }
+      responses:
+        "200":
+          description: Outcome of the attempt
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EmailTestResult" }
+        "403": { $ref: "./_shared/components.yaml#/components/responses/Forbidden" }
+        "422": { $ref: "./_shared/components.yaml#/components/responses/Unprocessable" }
+  /internal/email-settings:
+    get:
+      operationId: getInternalEmailSettings
+      summary: Full mail server settings including the password (service tokens only)
+      description: >
+        Read by notification-service at send time and cached briefly in memory there. Refused at the
+        public gateway (/v1/internal/*). 404 until a super admin has saved settings.
+      tags: [internal]
+      security:
+        - bearerAuth: [service]
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/InternalEmailSettings" }
+        "401": { $ref: "./_shared/components.yaml#/components/responses/Unauthorized" }
+        "403": { $ref: "./_shared/components.yaml#/components/responses/Forbidden" }
+        "404": { $ref: "./_shared/components.yaml#/components/responses/NotFound" }
   /auth/introspect:
     post:
       operationId: authIntrospect
@@ -674,6 +755,63 @@ components:
             failed_logins_30d: { type: integer }
             locked_until: { type: [string, "null"], format: date-time }
             admin_history: { type: array, items: { $ref: "#/components/schemas/AdminAuditEntry" } }
+    EmailSettings:
+      type: object
+      required: [configured, enabled, host, port, security, username, password_set, from_address, from_name, reply_to, updated_at, updated_by]
+      properties:
+        configured: { type: boolean, description: false until a super admin first saves settings }
+        enabled: { type: boolean, description: "when true, every outgoing email uses these settings" }
+        host: { type: string }
+        port: { type: integer }
+        security: { $ref: "#/components/schemas/MailSecurity" }
+        username: { type: string }
+        password_set: { type: boolean, description: whether a password is stored (it is never returned) }
+        from_address: { type: string }
+        from_name: { type: string }
+        reply_to: { type: [string, "null"] }
+        updated_at: { type: [string, "null"], format: date-time }
+        updated_by: { type: [string, "null"] }
+    EmailSettingsUpdate:
+      type: object
+      additionalProperties: false
+      required: [enabled, port, security]
+      properties:
+        enabled: { type: boolean }
+        host: { type: string, maxLength: 255 }
+        port: { type: integer, minimum: 1, maximum: 65535 }
+        security: { $ref: "#/components/schemas/MailSecurity" }
+        username: { type: string, maxLength: 320 }
+        password: { type: [string, "null"], minLength: 1, maxLength: 512, writeOnly: true, description: omit to keep the stored password }
+        clear_password: { type: boolean, default: false }
+        from_address: { type: string, maxLength: 320 }
+        from_name: { type: string, maxLength: 120 }
+        reply_to: { type: [string, "null"], maxLength: 320 }
+    MailSecurity:
+      type: string
+      enum: [starttls, ssl]
+      description: "starttls upgrades a plain connection (usually port 587); ssl is implicit TLS (usually port 465)"
+    EmailTestResult:
+      type: object
+      required: [sent, error_code, smtp_code]
+      properties:
+        sent: { type: boolean }
+        error_code:
+          type: [string, "null"]
+          enum: [not_configured, real_delivery_not_allowed, settings_unavailable, service_unavailable, auth_failed, tls_failed, connection_failed, sender_refused, recipient_refused, smtp_error, null]
+        smtp_code: { type: [integer, "null"] }
+    InternalEmailSettings:
+      type: object
+      required: [enabled, host, port, security, username, password, from_address, from_name, reply_to]
+      properties:
+        enabled: { type: boolean }
+        host: { type: string }
+        port: { type: integer }
+        security: { $ref: "#/components/schemas/MailSecurity" }
+        username: { type: string }
+        password: { type: string }
+        from_address: { type: string }
+        from_name: { type: string }
+        reply_to: { type: [string, "null"] }
     AdminAuditEntry:
       type: object
       required: [id, actor_user_id, action, target_user_id, detail, created_at]

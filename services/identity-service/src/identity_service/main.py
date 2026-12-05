@@ -12,6 +12,8 @@ from healuxa_py_common.observability.metrics import metrics_payload
 from healuxa_py_common.observability.tracing import TraceMiddleware, configure_logging, get_trace_id
 from identity_service.api.admin import router as admin_router
 from identity_service.api.auth import router as auth_router
+from identity_service.api.email_settings import admin_router as email_settings_router
+from identity_service.api.email_settings import internal_router as internal_email_router
 from identity_service.api.deps import get_db
 from identity_service.api.iam import router as iam_router
 from identity_service.api.internal import router as internal_router
@@ -87,6 +89,8 @@ def create_app() -> FastAPI:
     app.include_router(internal_router)
     app.include_router(people_router)
     app.include_router(admin_router)
+    app.include_router(email_settings_router)
+    app.include_router(internal_email_router)
 
     @app.exception_handler(ApiError)
     async def handle_api_error(request: Request, exc: ApiError) -> JSONResponse:
