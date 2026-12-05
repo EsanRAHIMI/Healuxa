@@ -45,6 +45,7 @@ infrastructure/volumes/
 .local/
 .claude/*
 !.claude/agents/
+!.claude/settings.json
 
 # Production env files hold secrets; only *.env.example templates are committed.
 infrastructure/production/env/*.env
