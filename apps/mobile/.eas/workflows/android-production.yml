@@ -1,0 +1,12 @@
+name: Android production build
+
+on:
+  workflow_dispatch: {}
+
+jobs:
+  build_android:
+    name: Build signed Android App Bundle
+    type: build
+    params:
+      platform: android
+      profile: production

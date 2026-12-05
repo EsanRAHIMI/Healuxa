@@ -56,6 +56,10 @@ function addSigning(contents) {
 }
 
 module.exports = function withAndroidReleaseSigning(config) {
+  // EAS injects its own release signing config from the remote Android keystore.
+  if (process.env.EAS_BUILD === 'true' && process.env.EAS_BUILD_PLATFORM === 'android') {
+    return config;
+  }
   return withAppBuildGradle(config, (cfg) => {
     if (cfg.modResults.language !== 'groovy') {
       throw new Error('withAndroidReleaseSigning expects a Groovy app/build.gradle');

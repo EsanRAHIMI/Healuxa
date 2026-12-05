@@ -35,7 +35,7 @@
         "APP_ENV": "production",
         "EXPO_PUBLIC_API_BASE_URL": "https://api.healuxa.ae"
       },
-      "android": { "buildType": "app-bundle" }
+      "android": { "buildType": "app-bundle", "credentialsSource": "remote" }
     }
   },
   "submit": {
