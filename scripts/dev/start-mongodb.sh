@@ -10,8 +10,10 @@ port="${MONGO_PORT:-27020}"
 data_dir="${MONGO_DATA_DIR:-$(pwd)/.local/mongodb}"
 mkdir -p "$data_dir"
 
-mongod --dbpath "$data_dir" --port "$port" --bind_ip 127.0.0.1 --replSet rs0 \
-  --fork --logpath "$data_dir/mongod.log" >&2
+if ! python3 -c 'import socket, sys; socket.create_connection(("127.0.0.1", int(sys.argv[1])), 1).close()' "$port" 2>/dev/null; then
+  mongod --dbpath "$data_dir" --port "$port" --bind_ip 127.0.0.1 --replSet rs0 \
+    --fork --logpath "$data_dir/mongod.log" >&2
+fi
 
 python3 - "$port" <<'PY'
 import socket, sys, time
