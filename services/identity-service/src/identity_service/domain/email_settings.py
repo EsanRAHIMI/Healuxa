@@ -55,6 +55,12 @@ class EmailSettingsUpdate(BaseModel):
     def _strip(cls, value: str | None) -> str | None:
         return value.strip() if isinstance(value, str) else value
 
+    @field_validator("password", mode="before")
+    @classmethod
+    def _strip_password(cls, value: object) -> object:
+        # A space or newline pasted around the password makes the mail server answer 535.
+        return value.strip() if isinstance(value, str) else value
+
 
 class EmailTestRequest(BaseModel):
     model_config = {"extra": "forbid"}
