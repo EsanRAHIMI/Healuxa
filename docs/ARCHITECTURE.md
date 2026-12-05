@@ -144,6 +144,6 @@ only) in the same transaction as the change.
   have it). Admins invite with a role and finance access, change both (`PATCH /v1/facilities/{id}/staff/{user_id}`)
   or remove members; the facility row is locked for these changes and the last `facility_admin` can be
   neither demoted nor removed. payment-service asks provider-service
-  `GET /v1/internal/finance-access/facilities/{id}/members/{user_id}` on each settlement-report request for a
+  `GET /v1/internal/finance-access?facility_id=&user_id=&tenant_id=` on each settlement-report request for a
   facility, so a revoked grant stops working at once. Payee members registered by finance staff
   (`payee_members`) are a separate, manual grant and are not changed by these flows.

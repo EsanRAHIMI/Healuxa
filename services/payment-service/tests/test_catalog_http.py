@@ -30,7 +30,8 @@ def _finance_transport(status: int, body: dict | None = None) -> httpx.MockTrans
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.path.endswith("/service-token"):
             return httpx.Response(200, json={"access_token": "t", "expires_in": 300})
-        assert request.url.path == "/v1/internal/finance-access/facilities/f/members/u"
+        assert request.url.path == "/v1/internal/finance-access"
+        assert request.url.params["facility_id"] == "f" and request.url.params["user_id"] == "u"
         assert request.url.params["tenant_id"] == "t" and request.headers["Authorization"] == "Bearer t"
         return httpx.Response(status, json=body or {})
 

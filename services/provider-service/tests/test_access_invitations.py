@@ -217,22 +217,25 @@ async def test_member_gets_exactly_the_invited_access_in_that_facility_only(clie
     assert (await client.get(f"/v1/facilities/{other['id']}/staff", headers=user(doctor_member))).status_code == 403
 
     # Finance access is read live by payment-service, per facility
-    check = "/v1/internal/finance-access/facilities/{}/members/{}"
-    tenant = {"tenant_id": "healuxa-dubai"}
-    assert (await ok(await client.get(check.format(fid, doctor_member), params=tenant, headers=service())))["allowed"] is True
-    assert (await ok(await client.get(check.format(other["id"], doctor_member), params=tenant, headers=service())))["allowed"] is False
-    assert (await client.get(check.format(fid, doctor_member), params=tenant, headers=user(doctor_member))).status_code == 403
+    check = "/v1/internal/finance-access"
+
+    def tenant_q(facility: str, member: str) -> dict:
+        return {"tenant_id": "healuxa-dubai", "facility_id": facility, "user_id": member}
+
+    assert (await ok(await client.get(check, params=tenant_q(fid, doctor_member), headers=service())))["allowed"] is True
+    assert (await ok(await client.get(check, params=tenant_q(other["id"], doctor_member), headers=service())))["allowed"] is False
+    assert (await client.get(check, params=tenant_q(fid, doctor_member), headers=user(doctor_member))).status_code == 403
 
     # The admin takes finance away, then changes the role, then removes the member
     patched = await ok(await client.patch(f"/v1/facilities/{fid}/staff/{doctor_member}", json={"finance_access": False}, headers=user(admin)))
     assert patched["finance_access"] is False and patched["can_view_finance"] is False and patched["full_name"] == "Member One"
-    assert (await ok(await client.get(check.format(fid, doctor_member), params=tenant, headers=service())))["allowed"] is False
+    assert (await ok(await client.get(check, params=tenant_q(fid, doctor_member), headers=service())))["allowed"] is False
     assert (await client.patch(f"/v1/facilities/{fid}/staff/{doctor_member}", json={"role": "billing"}, headers=user(doctor_member))).status_code == 403
     billing = await ok(await client.patch(f"/v1/facilities/{fid}/staff/{doctor_member}", json={"role": "billing"}, headers=user(admin)))
     assert billing["role"] == "billing" and billing["can_view_finance"] is True
     assert (await client.delete(f"/v1/facilities/{fid}/staff/{doctor_member}", headers=user(admin))).status_code == 204
     assert (await ok(await client.get(f"/v1/facilities/{fid}", headers=user(doctor_member))))["private_view"] is False
-    assert (await ok(await client.get(check.format(fid, doctor_member), params=tenant, headers=service())))["allowed"] is False
+    assert (await ok(await client.get(check, params=tenant_q(fid, doctor_member), headers=service())))["allowed"] is False
 
     history = await ok(await client.get(f"/v1/facilities/{fid}/access-log", headers=user(admin)))
     actions = [h["action"] for h in history["data"]]

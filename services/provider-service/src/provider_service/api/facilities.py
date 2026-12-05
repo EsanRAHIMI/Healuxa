@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header, Path, Query, Response
+from fastapi import APIRouter, Depends, Header, Query, Response
 from healuxa_py_common.middleware.auth import Principal
 from pydantic import Field
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -178,14 +178,15 @@ async def accept_facility_invitation(db: Db, principal: Onboarder, body: Invitat
 # ---------------------------------------------------------------- finance access (v3.16, internal)
 
 
-@router.get("/v1/internal/finance-access/facilities/{facility_id}/members/{user_id}")
+@router.get("/v1/internal/finance-access")
 async def facility_finance_access(
     db: Db,
     _: Service,
-    facility_id: Annotated[str, Path(min_length=10, max_length=36)],
-    user_id: Annotated[str, Path(min_length=10, max_length=36)],
+    facility_id: Annotated[str, Query(min_length=10, max_length=36)],
+    user_id: Annotated[str, Query(min_length=10, max_length=36)],
     tenant_id: Annotated[str, Query(min_length=2, max_length=64)],
 ) -> dict:
     """For payment-service: whether this user may see the facility's transactions right now (facility_admin,
-    billing, or a member granted finance access). Read live, so a revoked grant stops working at once."""
+    billing, or a member granted finance access). Read live, so a revoked grant stops working at once.
+    Ids travel as query parameters so callers never build URL paths from user input."""
     return {"allowed": await facility_service.finance_allowed(db, tenant_id, facility_id, user_id)}

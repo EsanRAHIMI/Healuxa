@@ -110,8 +110,8 @@ class HttpCatalog:
             async with httpx.AsyncClient(timeout=self._timeout, transport=self._transport) as client:
                 token = await self._service_token(client)
                 response = await client.get(
-                    f"{self._base_url}/v1/internal/finance-access/facilities/{facility_id}/members/{user_id}",
-                    params={"tenant_id": tenant_id},
+                    f"{self._base_url}/v1/internal/finance-access",
+                    params={"tenant_id": tenant_id, "facility_id": facility_id, "user_id": user_id},
                     headers={"Authorization": f"Bearer {token}"},
                 )
         except httpx.HTTPError:
