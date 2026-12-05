@@ -106,8 +106,8 @@ Leave `JWT_PRIVATE_KEY_PEM` **absent**, not empty, so identity uses its database
 
   | Service | Head |
   |---|---|
-  | identity-service | `0018_admin_console` |
-  | provider-service | `0008_provider_invitations` |
+  | identity-service | `0019_email_verification` |
+  | provider-service | `0009_access_invitations` |
   | transformation-engine | `0007_care_orchestration` |
   | notification-service | `0003_delivery_address` |
   | ai-orchestrator | `0001_ai_sessions` (new `ai` database) |

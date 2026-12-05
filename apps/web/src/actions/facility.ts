@@ -108,8 +108,12 @@ export async function inviteStaffAction(_prev: FormState, fd: FormData): Promise
     if (!["facility_admin", "scheduler", "billing"].includes(role)) errors.role = t("fp.errRole");
     if (Object.keys(errors).length) return invalid(locale, errors);
     const api = await userApi();
+    const finance = fd.get("finance_access") === "on";
     const inv = await unwrap(
-      api.provider.POST("/facilities/{facility_id}/invitations", { params: { path: { facility_id: str(fd, "facility_id") } }, body: { email, role, locale: locale === "ar" || locale === "fa" ? locale : "en" } }),
+      api.provider.POST("/facilities/{facility_id}/invitations", {
+        params: { path: { facility_id: str(fd, "facility_id") } },
+        body: { email, role, finance_access: finance, locale: locale === "ar" || locale === "fa" ? locale : "en" },
+      }),
     );
     refresh();
     const link = `${env.siteUrl}/${locale}/facility/invite/${inv.token ?? ""}`;
@@ -141,9 +145,35 @@ export async function acceptInvitationAction(_prev: FormState, fd: FormData): Pr
     const member = await unwrap(api.provider.POST("/facility-invitations/accept", { body: { token } }));
     await rememberFacility(member.facility_id);
     target = `/${locale}/facility/${member.facility_id}?joined=1`;
-  }, (locale) => ({ conflict: getT(locale)("biz.inviteInvalid"), not_found: getT(locale)("biz.inviteInvalid") }));
+  }, (locale) => ({
+    conflict: getT(locale)("biz.inviteInvalid"),
+    not_found: getT(locale)("biz.inviteInvalid"),
+    forbidden: getT(locale)("access.wrongOrUnverified"),
+  }));
   if (state.ok && target) redirect(target);
   return state;
+}
+
+/** Change a member's role and/or finance access (facility admins; the last admin cannot be demoted). */
+export async function updateStaffAction(_prev: FormState, fd: FormData): Promise<FormState> {
+  return act(fd, async (locale) => {
+    await actionSession();
+    const t = getT(locale);
+    const facilityId = str(fd, "facility_id");
+    const userId = str(fd, "user_id");
+    const role = str(fd, "role") as StaffRole;
+    if (!ID.test(facilityId) || !ID.test(userId)) return invalid(locale, { role: t("fp.errRole") });
+    if (!["facility_admin", "scheduler", "billing"].includes(role)) return invalid(locale, { role: t("fp.errRole") });
+    const api = await userApi();
+    await unwrap(
+      api.provider.PATCH("/facilities/{facility_id}/staff/{user_id}", {
+        params: { path: { facility_id: facilityId, user_id: userId } },
+        body: { role, finance_access: fd.get("finance_access") === "on" },
+      }),
+    );
+    refresh();
+    return t("access.memberUpdated");
+  }, (locale) => ({ conflict: getT(locale)("access.lastAdminDemote") }));
 }
 
 export async function openFacilityAction(_prev: FormState, fd: FormData): Promise<FormState> {

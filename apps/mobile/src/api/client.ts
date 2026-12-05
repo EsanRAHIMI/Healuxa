@@ -81,6 +81,8 @@ export interface IdentityApi {
   revokeSession(accessToken: string, sessionId: string): Promise<void>;
   /** identity: authGetMe — the account holder's own details */
   getMe(accessToken: string): Promise<Account>;
+  /** identity: authEmailVerification — e-mails a verification link to the account's own address */
+  requestEmailVerification(accessToken: string, locale?: 'en' | 'ar' | 'fa'): Promise<{ status: 'sent' | 'already_verified' | 'not_email' }>;
   /** identity: authUpdateMe */
   updateMe(accessToken: string, body: AccountUpdate): Promise<Account>;
   /** identity: authUsernameCheck */
@@ -345,6 +347,12 @@ export function createApiClient(opts: ApiClientOptions): ApiClient {
       });
     },
     getMe: (accessToken) => request<Account>(f, ID, '/v1/auth/me', { accessToken }),
+    requestEmailVerification: (accessToken, locale) =>
+      request<{ status: 'sent' | 'already_verified' | 'not_email' }>(f, ID, '/v1/auth/email-verification', {
+        method: 'POST',
+        accessToken,
+        body: locale ? { locale } : {},
+      }),
     updateMe: (accessToken, body) => request<Account>(f, ID, '/v1/auth/me', { method: 'PATCH', accessToken, body }),
     checkUsername: (accessToken, username) =>
       request<UsernameCheck>(f, ID, '/v1/auth/username-check', { accessToken, query: { username } }),
