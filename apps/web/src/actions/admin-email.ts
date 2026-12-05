@@ -29,9 +29,11 @@ export async function saveEmailSettingsAction(_prev: FormState, fd: FormData): P
       if (value && !EMAIL.test(value)) errors[field] = t("adminEmail.errEmail");
     }
     if (Object.keys(errors).length) return invalid(locale, errors);
-    // The password is sent only when typed; an empty field keeps the stored one. Never trimmed.
+    // The password is sent only when typed; an empty field keeps the stored one. Leading/trailing
+    // whitespace (a stray space or newline from copy and paste) is removed; inner characters are kept.
     const raw = fd.get("password");
-    const password = typeof raw === "string" && raw.length > 0 ? raw : undefined;
+    const trimmed = typeof raw === "string" ? raw.trim() : "";
+    const password = trimmed.length > 0 ? trimmed : undefined;
     const api = await userApi();
     await unwrap(
       api.identity.PUT("/iam/email-settings", {

@@ -156,3 +156,12 @@ async def test_send_test_relays_outcome_and_audits(client: AsyncClient, monkeypa
         {"sent": False, "error_code": "auth_failed"},
     ]
     assert "owner@example.test" not in json.dumps(entries)
+
+
+async def test_password_whitespace_from_paste_is_removed(client: AsyncClient, service_headers) -> None:
+    admin = await _superadmin(client)
+    res = await client.put("/v1/iam/email-settings", json={**SETTINGS, "password": f"  {SMTP_SECRET}\n"}, headers=admin)
+    assert res.status_code == 200
+    internal = await client.get("/v1/internal/email-settings", headers=await _service(client, service_headers))
+    assert internal.json()["password"] == SMTP_SECRET
+    assert (await client.put("/v1/iam/email-settings", json={**SETTINGS, "password": "   "}, headers=admin)).status_code == 422

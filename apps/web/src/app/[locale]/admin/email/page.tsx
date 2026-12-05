@@ -57,15 +57,17 @@ export default async function AdminEmailSettings({ params }: { params: Promise<{
                   { value: "ssl", label: t("adminEmail.security_ssl") },
                 ]}
               />
-              <TextField name="username" label={t("adminEmail.username")} hint={t("adminEmail.usernameHint")} defaultValue={s.username} maxLength={320} dir="ltr" autoComplete="off" spellCheck={false} />
+              <TextField name="username" label={t("adminEmail.username")} hint={t("adminEmail.usernameHint")} defaultValue={s.username} maxLength={320} dir="ltr" autoComplete="off" spellCheck={false} data-1p-ignore data-lpignore="true" />
               <TextField
                 name="password"
                 type="password"
                 label={t("adminEmail.password")}
-                hint={s.password_set ? t("adminEmail.passwordKeep") : t("adminEmail.passwordNew")}
+                hint={`${s.password_set ? t("adminEmail.passwordKeep") : t("adminEmail.passwordNew")} ${t("adminEmail.passwordHint")}`}
                 maxLength={512}
                 dir="ltr"
                 autoComplete="new-password"
+                data-1p-ignore
+                data-lpignore="true"
               />
               {s.password_set ? <CheckboxField name="clear_password" value="true" label={t("adminEmail.clearPassword")} /> : null}
               <div className="grid gap-4 md:grid-cols-2">
