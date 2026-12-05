@@ -33,6 +33,8 @@ ADMIN_PERMISSIONS = (
     "audit:read",
     # Healuxa's commission per business (provider-service /v1/admin/platform-fees)
     "commission:manage",
+    # Outgoing mail server settings (/v1/iam/email-settings)
+    "email_settings:manage",
 )
 STATUSES = ("active", "suspended")
 
